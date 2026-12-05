@@ -191,10 +191,10 @@ from pathlib import Path
 commit, header_version, min_api, output = sys.argv[1:]
 meta = {
     "schemaVersion": 1,
-    "name": "Turnip v27.0.0-R3",
-    "description": f"Mesa {commit}",
+    "name": "RE-Turnip A725 EXP01 SSBO",
+    "description": f"Mesa {commit}; FD725 SSBO emulation experiment",
     "author": "StevenMXZ",
-    "packageVersion": "R2",
+    "packageVersion": "EXP01",
     "vendor": "Mesa",
     "driverVersion": f"Vulkan 1.4.{header_version}",
     "minApi": int(min_api),
@@ -217,6 +217,20 @@ main() {
     log "Mesa: $(git rev-parse HEAD)"
     apply_unified_patches
     apply_android_ndk_fixes
+    # RE-A725 experiment 01: enable Mesa's existing SSBO lowering on FD725.
+    python3 - <<'PYRE'
+from pathlib import Path
+p = Path("src/freedreno/vulkan/tu_device.cc")
+s = p.read_text()
+old = "device->compiler_options.enable_ssbo_emulation = instance->drirc.misc.enable_ssbo_emulation;"
+new = """device->compiler_options.enable_ssbo_emulation =
+         instance->drirc.misc.enable_ssbo_emulation ||
+         (static_cast<uint32_t>(device->dev_id.chip_id) == 0x07030002u);"""
+if s.count(old) != 1:
+    raise SystemExit("RE-A725: SSBO anchor missing or ambiguous")
+p.write_text(s.replace(old, new))
+print("RE-A725: enabled SSBO emulation for FD725")
+PYRE
     build_android
     package_driver
 }
