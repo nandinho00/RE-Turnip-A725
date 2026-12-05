@@ -11,7 +11,7 @@ INSTALL_DIR="$WORKDIR/install"
 NDKVER="android-ndk-r29"
 NDK="$WORKDIR/$NDKVER/toolchains/llvm/prebuilt/linux-x86_64/bin"
 MIN_API=28
-MESA_COMMIT="${MESA_COMMIT:-}"
+MESA_COMMIT="${MESA_COMMIT:-aef7195d4f0eb45087c1d3c2baa596595efe6d96}"
 
 log() { echo -e "${green}$*${nocolor}"; }
 die() { echo -e "${red}$*${nocolor}" >&2; exit 1; }
@@ -69,7 +69,7 @@ apply_unified_patches() {
     done
     apply_patch a8xx/0002-scope-pipeline-and-mesh-to-a8xx.patch
     apply_patch a7xx/0001-oneui-ubwc-hint.patch
-    apply_patch a6xx/0001-tu-a6xx-disable-d32s8-lrz-fast-clear.patch
+    # A725 baseline: omit incompatible A6xx-only LRZ workaround.
     apply_patch a6xx/0002-kgsl-context-recovery.patch
     apply_patch common/tu-vauzi-mutable-ubwc.patch
     python3 -B "$REPO_ROOT/patches/a8xx/restore_gen8_profiles.py"
