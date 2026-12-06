@@ -11,7 +11,7 @@ INSTALL_DIR="$WORKDIR/install"
 NDKVER="android-ndk-r29"
 NDK="$WORKDIR/$NDKVER/toolchains/llvm/prebuilt/linux-x86_64/bin"
 MIN_API=28
-MESA_COMMIT="${MESA_COMMIT:-aef7195d4f0eb45087c1d3c2baa596595efe6d96}"
+MESA_COMMIT="${MESA_COMMIT:-refs/tags/mesa-26.0.0}"
 
 log() { echo -e "${green}$*${nocolor}"; }
 die() { echo -e "${red}$*${nocolor}" >&2; exit 1; }
@@ -191,8 +191,8 @@ from pathlib import Path
 commit, header_version, min_api, output = sys.argv[1:]
 meta = {
     "schemaVersion": 1,
-    "name": "RE-Turnip A725 EXP03 Sparse Images",
-    "description": f"Mesa {commit}; FD725 sparse image residency disabled; native atomic capabilities",
+    "name": "RE-Turnip A725 EXP04 Mesa26 Baseline",
+    "description": f"Mesa {commit}; Mesa 26.0 baseline; no Mesa 27 feature overrides",
     "author": "StevenMXZ",
     "packageVersion": "1",
     "vendor": "Mesa",
@@ -216,23 +216,8 @@ main() {
     cd "$WORKDIR/mesa"
 
     log "Mesa: $(git rev-parse HEAD)"
-    apply_unified_patches
+    # EXP04: clean Mesa 26.0 baseline, no Mesa 27 patches.
     apply_android_ndk_fixes
-    # EXP03: isolate sparse image residency on FD725; retain sparse buffers.
-    python3 - <<'PYRE'
-from pathlib import Path
-p = Path("src/freedreno/vulkan/tu_device.cc")
-s = p.read_text()
-old = """features->sparseResidencyImage2D = pdevice->has_sparse_prr &&
-      pdevice->info->props.ubwc_all_formats_compatible;"""
-new = """features->sparseResidencyImage2D = pdevice->has_sparse_prr &&
-      pdevice->info->props.ubwc_all_formats_compatible &&
-      static_cast<uint32_t>(pdevice->dev_id.chip_id) != 0x07030002u;"""
-if s.count(old) != 1:
-    raise SystemExit("EXP03: sparse image feature anchor missing or ambiguous")
-p.write_text(s.replace(old, new))
-print("EXP03: FD725 sparse image residency disabled; native atomic capabilities retained")
-PYRE
     build_android
     package_driver
 }
