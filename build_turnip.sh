@@ -194,17 +194,18 @@ meta = {
     "name": "RE-Turnip A725 EXP01 SSBO",
     "description": f"Mesa {commit}; FD725 SSBO emulation experiment",
     "author": "StevenMXZ",
-    "packageVersion": "EXP01",
+    "packageVersion": "1",
     "vendor": "Mesa",
-    "driverVersion": f"Vulkan 1.4.{header_version}",
+    "driverVersion": "Mesa-Main",
     "minApi": int(min_api),
-    "libraryName": "libvulkan_freedreno.so",
+    "libraryName": "vulkan.ad07XX.so",
 }
 Path(output).write_text(json.dumps(meta, indent=2) + "\n", encoding="utf-8")
 PYMETA
 
     rm -f "$archive"
-    (cd "$output_dir" && zip -9 -q "$archive" libvulkan_freedreno.so meta.json)
+    cp "$output_dir/libvulkan_freedreno.so" "$output_dir/vulkan.ad07XX.so"
+    (cd "$output_dir" && zip -9 -q "$archive" vulkan.ad07XX.so meta.json)
     unzip -tq "$archive"
     log "Gerado: $archive"
 }
