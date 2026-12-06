@@ -21,22 +21,32 @@ jobs:
           pip3 install --break-system-packages meson mako
       - name: Build driver
         run: bash build_turnip.sh
+      - name: Assign unique driver filename
+        id: package
+        run: |
+          archive=turnip_workdir/Turnip_v27.0.0-R3.zip
+          label=$(unzip -p "$archive" meta.json | python3 -c 'import json,re,sys; n=json.load(sys.stdin)["name"]; m=re.search(r"EXP([0-9]+)",n); print("E"+m.group(1) if m else "BASE")')
+          name="RE-Turnip-A725-${label}-A${GITHUB_RUN_NUMBER}R${GITHUB_RUN_ATTEMPT}"
+          mv "$archive" "turnip_workdir/$name.zip"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "path=turnip_workdir/$name.zip" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         id: upload
         continue-on-error: true
         with:
-          name: Turnip-v27.0.0-R3
-          path: turnip_workdir/Turnip_v27.0.0-R3.zip
+          name: ${{ steps.package.outputs.name }}
+          path: ${{ steps.package.outputs.path }}
           if-no-files-found: error
       - name: Save ZIP in a private draft if artifact upload fails
         if: steps.upload.outcome == 'failure'
         env:
           GH_TOKEN: ${{ github.token }}
+          DRIVER_ARCHIVE: ${{ steps.package.outputs.path }}
         run: |
-          archive=turnip_workdir/Turnip_v27.0.0-R3.zip
+          archive="$DRIVER_ARCHIVE"
           unzip -tq "$archive"
           release_url=$(gh release create "ci-turnip-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
             "$archive" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
-            --title "Turnip R3 build ${GITHUB_RUN_NUMBER}" \
+            --title "RE-Turnip build ${GITHUB_RUN_NUMBER}" \
             --notes "GitHub Actions could not store the build artifact. This draft contains the ZIP from the build.")
           printf '[Download the ZIP from the draft release](%s)\n' "$release_url" >> "$GITHUB_STEP_SUMMARY"
