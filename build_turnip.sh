@@ -191,8 +191,8 @@ from pathlib import Path
 commit, header_version, min_api, output = sys.argv[1:]
 meta = {
     "schemaVersion": 1,
-    "name": "RE-Turnip A725 EXP01 SSBO",
-    "description": f"Mesa {commit}; FD725 SSBO emulation experiment",
+    "name": "RE-Turnip A725 EXP02 Atomic64",
+    "description": f"Mesa {commit}; FD725 SSBO emulation + experimental buffer atomic64 exposure",
     "author": "StevenMXZ",
     "packageVersion": "1",
     "vendor": "Mesa",
@@ -231,6 +231,18 @@ if s.count(old) != 1:
     raise SystemExit("RE-A725: SSBO anchor missing or ambiguous")
 p.write_text(s.replace(old, new))
 print("RE-A725: enabled SSBO emulation for FD725")
+# EXP02: diagnostic capability exposure, not an implementation of atomics.
+p = Path("src/freedreno/common/freedreno_devices.py")
+s = p.read_text()
+old = '[a7xx_base, a7xx_gen1, GPUProps(QCTDD09112208 = True)]'
+new = '[a7xx_base, a7xx_gen1, GPUProps(QCTDD09112208 = True, has_64b_ssbo_atomics = True)]'
+if s.count(old) != 1:
+    raise SystemExit("RE-A725: FD725 profile anchor missing or ambiguous")
+s = s.replace(old, new)
+compile(s, str(p), "exec")
+p.write_text(s)
+print("RE-A725 EXP02: experimental FD725 SSBO atomic64 capability enabled")
+
 PYRE
     build_android
     package_driver
