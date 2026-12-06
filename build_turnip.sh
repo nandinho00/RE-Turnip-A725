@@ -11,7 +11,7 @@ INSTALL_DIR="$WORKDIR/install"
 NDKVER="android-ndk-r29"
 NDK="$WORKDIR/$NDKVER/toolchains/llvm/prebuilt/linux-x86_64/bin"
 MIN_API=28
-MESA_COMMIT="${MESA_COMMIT:-refs/tags/mesa-26.0.0}"
+MESA_COMMIT="${MESA_COMMIT:-1c87c60187064c60a10378fa79e20debf0941f97}"
 
 log() { echo -e "${green}$*${nocolor}"; }
 die() { echo -e "${red}$*${nocolor}" >&2; exit 1; }
@@ -191,8 +191,8 @@ from pathlib import Path
 commit, header_version, min_api, output = sys.argv[1:]
 meta = {
     "schemaVersion": 1,
-    "name": "RE-Turnip A725 EXP04 Mesa26 Baseline",
-    "description": f"Mesa {commit}; Mesa 26.0 baseline; no Mesa 27 feature overrides",
+    "name": "RE-Turnip A725 EXP06 Banner Revision",
+    "description": f"Mesa {commit}; Banner Mesa revision; native capabilities; diagnostic baseline",
     "author": "StevenMXZ",
     "packageVersion": "1",
     "vendor": "Mesa",
@@ -216,7 +216,7 @@ main() {
     cd "$WORKDIR/mesa"
 
     log "Mesa: $(git rev-parse HEAD)"
-    # EXP04: clean Mesa 26.0 baseline, no Mesa 27 patches.
+    # EXP06: preserve upstream Banner revision; no artificial feature exposure.
     apply_android_ndk_fixes
     build_android
     package_driver
