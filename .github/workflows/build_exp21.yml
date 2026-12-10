@@ -1,0 +1,27 @@
+name: Build EXP21 Gameplay Compatibility
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build unzip flex bison git perl python3-pip glslang-tools curl zip
+          pip3 install --break-system-packages meson mako
+      - name: Validate script syntax
+        run: bash -n tools/build_exp21.sh
+      - name: Reconstruct EXP21
+        run: bash tools/build_exp21.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RE-Turnip-A725-EXP21
+          path: turnip_workdir_exp21/RE-Turnip-A725-EXP21-Gameplay-Compatibility.zip
+          if-no-files-found: error
