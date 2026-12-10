@@ -1,0 +1,17 @@
+--- a/src/freedreno/vulkan/tu_clear_blit.cc
++++ b/src/freedreno/vulkan/tu_clear_blit.cc
+@@ -5342,6 +5342,14 @@
+     * the end of the renderpass in the future. Use the scratch space to
+     * save/restore them dynamically.
+     */
++   /* CP_REG_TO_SCRATCH does not wait for preceding register writes on
++    * FD725. Save the settled RB state before changing it for this blit.
++    * The later wait still orders cache invalidation before the draw.
++    */
++   if (CHIP == A7XX &&
++       static_cast<uint32_t>(cmd->device->physical_device->dev_id.chip_id) == 0x07030002u)
++      tu_cs_emit_wfi(cs);
++
+    tu_cs_emit_pkt7(cs, CP_REG_TO_SCRATCH, 1);
+    tu_cs_emit(cs, CP_REG_TO_SCRATCH_0_REG(RB_CNTL(CHIP).reg) |
+                   CP_REG_TO_SCRATCH_0_SCRATCH(0) |
