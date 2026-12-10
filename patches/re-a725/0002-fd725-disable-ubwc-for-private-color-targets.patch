@@ -1,0 +1,22 @@
+diff --git a/src/freedreno/vulkan/tu_image.cc b/src/freedreno/vulkan/tu_image.cc
+index 478a63b..befec93 100644
+--- a/src/freedreno/vulkan/tu_image.cc
++++ b/src/freedreno/vulkan/tu_image.cc
+@@ -592,6 +592,17 @@ tu_image_init(struct tu_device *device, struct tu_image *image,
+                       pCreateInfo->mipLevels, device->use_z24uint_s8uint))
+       ubwc_enabled = false;
+ 
++   /* Work around color target corruption on FD725. Keep explicit and
++    * shared layouts intact, since their producer may require UBWC.
++    */
++   if (CHIP == A7XX &&
++       static_cast<uint32_t>(device->physical_device->dev_id.chip_id) == 0x07030002u &&
++       (image->vk.usage & VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT) &&
++       !image->vk.external_handle_types &&
++       modifier == DRM_FORMAT_MOD_INVALID &&
++       !plane_layouts)
++      ubwc_enabled = false;
++
+    /* Mutable images can be reinterpreted as any other compatible format.
+     * This is a problem with UBWC (compression for different formats is different),
+     * but also tiling ("swap" affects how tiled formats are stored in memory)

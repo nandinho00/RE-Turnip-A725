@@ -1,0 +1,19 @@
+diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
+index 89cc31c..cc41b08 100644
+--- a/src/freedreno/vulkan/tu_cmd_buffer.cc
++++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
+@@ -363,7 +363,13 @@ tu6_emit_flushes(struct tu_cmd_buffer *cmd_buffer,
+    BITMASK_ENUM(tu_cmd_flush_bits) flushes = cache->flush_bits;
+    cache->flush_bits = 0;
+ 
+-   if (TU_DEBUG(FLUSHALL))
++   /* Exercise the conservative cache path on FD725 without relying on the
++    * Android launcher forwarding TU_DEBUG to the driver process.
++    */
++   if (TU_DEBUG(FLUSHALL) ||
++       (CHIP == A7XX &&
++        static_cast<uint32_t>(cmd_buffer->device->physical_device->dev_id.chip_id) ==
++           0x07030002u))
+       flushes |= TU_CMD_FLAG_ALL_CLEAN | TU_CMD_FLAG_ALL_INVALIDATE;
+ 
+    if (TU_DEBUG(SYNCDRAW))
