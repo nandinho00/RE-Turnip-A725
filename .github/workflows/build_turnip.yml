@@ -1,11 +1,8 @@
 name: Build Turnip Unified Android
-
 on:
   workflow_dispatch:
-
 permissions:
-  contents: write
-
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -19,34 +16,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ninja-build unzip flex bison git perl python3-pip glslang-tools curl zip
           pip3 install --break-system-packages meson mako
-      - name: Build driver
-        run: bash build_turnip.sh
-      - name: Assign unique driver filename
-        id: package
-        run: |
-          archive=turnip_workdir/Turnip_v27.0.0-R3.zip
-          label=$(unzip -p "$archive" meta.json | python3 -c 'import json,re,sys; n=json.load(sys.stdin)["name"]; m=re.search(r"EXP([0-9]+)",n); print("E"+m.group(1) if m else "BASE")')
-          name="RE-Turnip-A725-${label}-A${GITHUB_RUN_NUMBER}R${GITHUB_RUN_ATTEMPT}"
-          mv "$archive" "turnip_workdir/$name.zip"
-          echo "name=$name" >> "$GITHUB_OUTPUT"
-          echo "path=turnip_workdir/$name.zip" >> "$GITHUB_OUTPUT"
+      - name: Validate script syntax
+        run: bash -n tools/build_br041.sh
+      - name: Build BR04.1
+        run: bash tools/build_br041.sh
       - uses: actions/upload-artifact@v4
-        id: upload
-        continue-on-error: true
         with:
-          name: ${{ steps.package.outputs.name }}
-          path: ${{ steps.package.outputs.path }}
+          name: RE-Turnip-A725-BR04.1
+          path: turnip_workdir_exp21/RE-Turnip-A725-BR04.1.zip
           if-no-files-found: error
-      - name: Save ZIP in a private draft if artifact upload fails
-        if: steps.upload.outcome == 'failure'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DRIVER_ARCHIVE: ${{ steps.package.outputs.path }}
-        run: |
-          archive="$DRIVER_ARCHIVE"
-          unzip -tq "$archive"
-          release_url=$(gh release create "ci-turnip-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" \
-            "$archive" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft \
-            --title "RE-Turnip build ${GITHUB_RUN_NUMBER}" \
-            --notes "GitHub Actions could not store the build artifact. This draft contains the ZIP from the build.")
-          printf '[Download the ZIP from the draft release](%s)\n' "$release_url" >> "$GITHUB_STEP_SUMMARY"
