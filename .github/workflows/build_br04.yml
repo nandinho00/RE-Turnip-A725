@@ -1,0 +1,27 @@
+name: Build BR04 Banner Half Wave A725
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build unzip flex bison git perl python3-pip glslang-tools curl zip
+          pip3 install --break-system-packages meson mako
+      - name: Validate script syntax
+        run: bash -n tools/build_br04.sh
+      - name: Build BR04
+        run: bash tools/build_br04.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RE-Turnip-A725-BR04
+          path: turnip_workdir_exp21/RE-Turnip-A725-BR04.zip
+          if-no-files-found: error
