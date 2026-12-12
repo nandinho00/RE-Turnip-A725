@@ -87,3 +87,10 @@ set 2 binding 0 and a dynamic index at push offset 8. No demonstrated
 descriptor truncation. No 64-bit SSBO operations. Runtime binding and
 progress remain unresolved. Numeric device loss and host mapping failures
 observed during bulk capture. No new binary or physical test.
+
+## NX02v1 — targeted observation ready for device test
+[VKD3D ab5d85269405b873ad0308c04549c8a77a8daf13](https://github.com/nandinho00/RE-VKD3D-A725/tree/ab5d85269405b873ad0308c04549c8a77a8daf13)
+on R09. CPU-only metadata at ExecuteCommandLists and bounded queue
+correlation. [Evidence review and limits](NX02.md#follow-up--selective-cpu-observation-nx02v1).
+Host-tested, WCP built and download verified. Hardware pending. Only
+suspect 2 released in the proposed run. No SSBO fix or driver change.
