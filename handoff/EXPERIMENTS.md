@@ -1,0 +1,47 @@
+# Experiment ledger
+Status labels: **implemented** = source change exists in historical project; **observed** = tester/log observation, not necessarily authenticated driver; **unvalidated** = no reliable functional result. Historical entries are not a fresh audit of every commit.
+
+## Turnip
+Original archives and historical documentation are in [recovery](../recovery/README.md).
+| Stage | Change | Status |
+|---|---|---|
+| EXP07 | FP16 NIR constant folding | Archived |
+| EXP08 | UBWC experiment | Archived |
+| EXP09 | sysmem experiment | Archived |
+| EXP10 | FD725 cache changes | Archived |
+| EXP11–20 | visibility, readback, KGSL, shader repair and indirect dispatch investigations | Archived; see recovery and original docs |
+| EXP21 | gameplay compatibility, tracing disabled by default | Original tree and archive recovered |
+| EXP22 | Auto Mesa 844d7f8b8f283476bc8fea7c07a40fab708e97f3 + FP16 | Archived; historical incomplete rendering |
+| EXP23 | Auto NonUniform | Archived; no confirmed visual improvement |
+| EXP24 | rendering/GMEM wait investigation | Archived; no confirmed visual improvement |
+| EXP25 | comparison documentation | No dedicated ZIP recovered |
+| BR01 | SSBO lowering diagnostic | Invalidated runtime test |
+| BR02 | Banner compute mesh emulation | Invalidated runtime test |
+| BR04 | Banner half-wave lowering plus mesh | Invalidated runtime test |
+| BR04.1 | subgroup diagnostics | Corrected build failed before half-wave |
+
+Historical branches: [BR02](https://github.com/nandinho00/RE-Turnip-A725/tree/BR02-Banner-Mesh-A725), [BR04](https://github.com/nandinho00/RE-Turnip-A725/tree/BR04-Banner-HalfWave-A725), [BR04.1](https://github.com/nandinho00/RE-Turnip-A725/tree/BR04.1-HalfWave-Diagnostics). [Failed build](https://github.com/nandinho00/RE-Turnip-A725/actions/runs/48764296835).
+The earlier Cloud-Recovery reconstruction differed from the original in four files; after applying the contract stage, 85 lines still differed in three files. See [delta](../recovery/after-contract.diff). No visual effect is established.
+
+## VKD3D
+| Stage | Implementation | Result |
+|---|---|---|
+| R01 | OPTIONS11 capability override | Allowed startup in historical tests; not atomic64 emulation |
+| R02 | Timeline diagnostics and breadcrumbs | Device lost localization |
+| R03 | Optional broad compute barriers | No confirmed fix |
+| R04 | First suspect dispatch skip | Menu rendering observed |
+| R05 | Second suspect dispatch skip | Partial gameplay observed |
+| R06 | Request smallest legal subgroup | 64 on historical driver |
+| R07 | Pipeline metadata logging | Diagnostic |
+| R08 | Fresh targeted DXIL translation, bypass cached module identifiers | No confirmed fix |
+| R09 | Optional clamp-wave/fair-scheduling translator quirks | Reference baseline |
+| R10 | Descriptor QA build | Instrumented run failed early; Qualcomm path showed raw 64-bit load/store translation errors in historical logs |
+| R11 / R11.1 | Targeted memory barrier quirks | No confirmed visual fix |
+| R12 | Disable optimization for two shaders | No confirmed fix |
+| R13 | Strengthen two CAS operations per shader | Applied in logs; no confirmed fix, formal SPIR-V validation pending |
+
+Source references: [R09](https://github.com/nandinho00/RE-VKD3D-A725/tree/e05522a05235cbf7a6a070b67027f355c36670a9), [R10](https://github.com/nandinho00/RE-VKD3D-A725/tree/R10-Geometry-Diagnostics), [R11](https://github.com/nandinho00/RE-VKD3D-A725/tree/R11-Shader-Memory), [R11.1](https://github.com/nandinho00/RE-VKD3D-A725/tree/R11.1-Shader-Memory), [R12](https://github.com/nandinho00/RE-VKD3D-A725/tree/R12-Shader-Optimization), [R13](https://github.com/nandinho00/RE-VKD3D-A725/tree/R13-Atomic-Memory).
+Later VKD3D tests do not establish behavior with an authenticated original EXP21. QSA third-party binaries are excluded from proposed integration.
+
+## Next validation
+Authenticate original EXP21 and R09, repeat four skip combinations, collect first failure with breadcrumbs separately, then isolate half-wave and descriptor/SSBO experiments one at a time. Verify patch application, binary identity, loaded library and runtime markers before accepting a result. Preserve original recovery and main branches. Do not treat capability overrides or skipped dispatches as upstream fixes.
