@@ -1,0 +1,140 @@
+diff --git a/include/android_stub/cutils/native_handle.h b/include/android_stub/cutils/native_handle.h
+index 4f07456054d0a35b17eddf64ff6b3ce49895672c..aee28648c49d8f4fe98bdbc99a7b521facbe316f 100644
+--- a/include/android_stub/cutils/native_handle.h
++++ b/include/android_stub/cutils/native_handle.h
+@@ -46,7 +46,7 @@ typedef struct native_handle
+ #endif
+ } native_handle_t;
+ 
+-typedef const native_handle_t* buffer_handle_t;
++typedef void* buffer_handle_t;
+ 
+ /*
+  * native_handle_close
+diff --git a/meson.build b/meson.build
+index d0cfb48bb79cb6b9a8bd7fd5bb18cffed58b5fb5..b8e3140ede432fdd25d9fa4fbf8854f18be3cece 100644
+--- a/meson.build
++++ b/meson.build
+@@ -1271,7 +1271,6 @@ else
+   _trial_msvc = [
+     '-Werror=pointer-arith',
+     '-Werror=vla',
+-    '-Werror=gnu-empty-initializer',
+     '-Wgnu-pointer-arith',
+   ]
+   c_msvc_compat_args += cc.get_supported_arguments(_trial_msvc)
+diff --git a/src/freedreno/vulkan/tu_knl_kgsl.cc b/src/freedreno/vulkan/tu_knl_kgsl.cc
+index e3a49692e941a99724c4a3def1f8d94456cedb50..d1755af130c2445e7d1be43f02cf278f59ca9a3a 100644
+--- a/src/freedreno/vulkan/tu_knl_kgsl.cc
++++ b/src/freedreno/vulkan/tu_knl_kgsl.cc
+@@ -709,7 +709,7 @@ get_relative_ms(uint64_t abs_timeout_ns)
+  * which could lead to waiting substantially longer than requested
+  */
+ static VkResult
+-wait_timestamp_safe(int fd,
++wait_timestamp_safe(struct tu_device *device,
+                     unsigned int context_id,
+                     unsigned int timestamp,
+                     uint64_t abs_timeout_ns)
+@@ -721,9 +721,10 @@ wait_timestamp_safe(int fd,
+    };
+ 
+    while (true) {
+-      int ret = ioctl(fd, IOCTL_KGSL_DEVICE_WAITTIMESTAMP_CTXTID, &wait);
++      int ret = ioctl(device->fd, IOCTL_KGSL_DEVICE_WAITTIMESTAMP_CTXTID, &wait);
++      const int error = ret == -1 ? errno : 0;
+ 
+-      if (ret == -1 && (errno == EINTR || errno == EAGAIN)) {
++      if (ret == -1 && (error == EINTR || error == EAGAIN)) {
+          int timeout_ms = get_relative_ms(abs_timeout_ns);
+ 
+          /* update timeout to consider time that has passed since the start */
+@@ -732,8 +733,15 @@ wait_timestamp_safe(int fd,
+ 
+          wait.timeout = timeout_ms;
+       } else if (ret == -1) {
+-         assert(errno == ETIMEDOUT);
+-         return VK_TIMEOUT;
++         if (error == ETIMEDOUT)
++            return VK_TIMEOUT;
++         if (error == EDEADLK || error == EPROTO || error == ENOENT)
++            return vk_device_set_lost(&device->vk,
++                  "KGSL timestamp wait failed: context %u, timestamp %u, errno %d (%s)",
++                  context_id, timestamp, error, strerror(error));
++         return vk_errorf(device, VK_ERROR_UNKNOWN,
++               "KGSL timestamp wait failed: context %u, timestamp %u, errno %d (%s)",
++               context_id, timestamp, error, strerror(error));
+       } else {
+          return VK_SUCCESS;
+       }
+@@ -746,7 +754,7 @@ kgsl_queue_wait_fence(struct tu_queue *queue, uint32_t fence,
+ {
+    uint64_t abs_timeout_ns = os_time_get_nano() + timeout_ns;
+ 
+-   return wait_timestamp_safe(queue->device->fd, queue->msm_queue_id,
++   return wait_timestamp_safe(queue->device, queue->msm_queue_id,
+                               fence, abs_timeout_ns);
+ }
+ 
+@@ -795,7 +803,7 @@ kgsl_syncobj_wait(struct tu_device *device,
+       return VK_TIMEOUT;
+ 
+    case KGSL_SYNCOBJ_STATE_TS: {
+-      return wait_timestamp_safe(device->fd, s->queue->msm_queue_id,
++      return wait_timestamp_safe(device, s->queue->msm_queue_id,
+                                  s->timestamp, abs_timeout_ns);
+    }
+ 
+@@ -893,7 +901,7 @@ kgsl_syncobj_wait_any(struct tu_device* device, struct kgsl_syncobj **syncobjs,
+    }
+ 
+    if (u_vector_length(&poll_fds) == 0) {
+-      result = wait_timestamp_safe(device->fd, queue->msm_queue_id,
++      result = wait_timestamp_safe(device, queue->msm_queue_id,
+                                    lowest_timestamp, MIN2(abs_timeout_ns, INT64_MAX));
+    } else {
+       int ret, i;
+diff --git a/src/util/u_gralloc/u_gralloc_fallback.c b/src/util/u_gralloc/u_gralloc_fallback.c
+index 44fb32d8cfd5caf3127ac3cb6bc86f18917df596..8db9976b24407d98467457f2e7847010d64a950c 100644
+--- a/src/util/u_gralloc/u_gralloc_fallback.c
++++ b/src/util/u_gralloc/u_gralloc_fallback.c
+@@ -62,7 +62,7 @@ fallback_gralloc_get_yuv_info(struct u_gralloc *gralloc,
+    }
+ 
+    memset(&ycbcr, 0, sizeof(ycbcr));
+-   ret = gr_mod->lock_ycbcr(gr_mod, hnd->handle, 0, 0, 0, 0, 0, &ycbcr);
++   ret = gr_mod->lock_ycbcr(gr_mod, (void *)hnd->handle, 0, 0, 0, 0, 0, &ycbcr);
+    if (ret) {
+       /* HACK: See native_window_buffer_get_buffer_info() and
+        * https://issuetracker.google.com/32077885.*/
+@@ -72,7 +72,7 @@ fallback_gralloc_get_yuv_info(struct u_gralloc *gralloc,
+       mesa_logw("gralloc->lock_ycbcr failed: %d", ret);
+       return -EINVAL;
+    }
+-   gr_mod->unlock(gr_mod, hnd->handle);
++   gr_mod->unlock(gr_mod, (void *)hnd->handle);
+ 
+    ret = bufferinfo_from_ycbcr(&ycbcr, hnd, out);
+    if (ret)
+diff --git a/src/vulkan/runtime/vk_android.c b/src/vulkan/runtime/vk_android.c
+index 505ada00b462c3ecb01c6d3d8a1e0239d00f3590..139b834145007a6cba2e69eab05e8e941e586107 100644
+--- a/src/vulkan/runtime/vk_android.c
++++ b/src/vulkan/runtime/vk_android.c
+@@ -202,7 +202,7 @@ vk_android_import_anb(struct vk_device *device,
+ 
+    assert(native_buffer);
+    assert(native_buffer->handle);
+-   assert(native_buffer->handle->numFds > 0);
++   assert(((const native_handle_t *)native_buffer->handle)->numFds > 0);
+ 
+    const VkMemoryDedicatedAllocateInfo ded_alloc = {
+       .sType = VK_STRUCTURE_TYPE_MEMORY_DEDICATED_ALLOCATE_INFO,
+@@ -214,7 +214,7 @@ vk_android_import_anb(struct vk_device *device,
+       .sType = VK_STRUCTURE_TYPE_IMPORT_MEMORY_FD_INFO_KHR,
+       .pNext = &ded_alloc,
+       .handleType = VK_EXTERNAL_MEMORY_HANDLE_TYPE_DMA_BUF_BIT_EXT,
+-      .fd = os_dupfd_cloexec(native_buffer->handle->data[0]),
++      .fd = os_dupfd_cloexec(((const native_handle_t *)native_buffer->handle)->data[0]),
+    };
+ 
+    result = device->dispatch_table.AllocateMemory(
