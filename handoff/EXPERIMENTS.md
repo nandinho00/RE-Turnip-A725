@@ -53,3 +53,29 @@ confirm suspect 1 is PersistentShadowClusterCulling and suspect 2 is
 PersistentClusterCulling. Archived modules clamp all ten size reads.
 R09 output remains unauthenticated. Blocked pending a concrete semantic
 mismatch. No driver change, build or new device validation.
+
+## NX01 closure — physical R09 dump, 2026-12-12
+
+**Completed, driver unchanged.** Supersedes the outstanding capture request
+in NX01.md. [Results](NX01-r09.jsonl) from the tester's POCO F5 files.
+Both FNV hashes, entry points, fresh translations, workgroups 32×1×1,
+override=1 wave=64 and five direct UMin(size,32) clamps each confirmed.
+Both pass spirv-val --target-env vulkan1.3 (SPIRV-Tools v2022.4).
+Only the unclamped-width hypothesis is closed for these binaries. Other
+subgroup execution issues have lower priority pending specific evidence.
+
+Archived GLSL450 modules used Device scope. R09 SPIR-V 1.6 declares
+VulkanMemoryModel and uses QueueFamily. In pinned DXIL-SPIR-V
+7ce4a2d2aae92fd4a078c10a59178bafa0668af0, dxil_converter.cpp
+convert_entry_point defaults DXIL to Vulkan. opcodes/dxil/dxil_compute.cpp
+selects QueueFamily under Vulkan and Device otherwise for global UAV
+barriers with globally coherent UAV declarations. Workgroup execution
+scope is unchanged. 0x948 combines AcquireRelease, UniformMemory,
+WorkgroupMemory and ImageMemory. QueueFamily can cover workgroups of
+one dispatch, without providing cross-family ordering or a grid rendezvous.
+The exact settings of the older translator remain unknown.
+
+Suspects 1/2 skipped 2690/2665 times. No gameplay in this capture.
+The literal error name is absent, but numeric Vulkan loss and host memory
+allocation failures are present. See [NX02](NX02.md). Neither a regression
+nor dump causality is established. Do not repeat the global dump.
