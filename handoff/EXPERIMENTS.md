@@ -45,3 +45,11 @@ Later VKD3D tests do not establish behavior with an authenticated original EXP21
 
 ## Next validation
 Authenticate original EXP21 and R09, repeat four skip combinations, collect first failure with breadcrumbs separately, then isolate half-wave and descriptor/SSBO experiments one at a time. Verify patch application, binary identity, loaded library and runtime markers before accepting a result. Preserve original recovery and main branches. Do not treat capability overrides or skipped dispatches as upstream fixes.
+
+## NX01 — Half-Wave
+[Source audit and deferred matrix](NX01.md). Tester reports original EXP21
+plus R09, both skips, partial gameplay with characters. DXC and VKD3D hashes
+confirm suspect 1 is PersistentShadowClusterCulling and suspect 2 is
+PersistentClusterCulling. Archived modules clamp all ten size reads.
+R09 output remains unauthenticated. Blocked pending a concrete semantic
+mismatch. No driver change, build or new device validation.
