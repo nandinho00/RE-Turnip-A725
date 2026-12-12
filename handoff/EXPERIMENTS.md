@@ -100,3 +100,7 @@ suspect 2 released in the proposed run. No SSBO fix or driver change.
 26/26 sampled CPU bindings mapped the full queue. Cluster allowed, shadow
 skipped. Full zero fills observed as commands. First timeline loss at
 57436, responsible submission and relation to shutdown unresolved.
+
+NX02v1 follow-up — reported transition freeze shifted to gameplay loading
+with fullsync. Activation unverified, Android fallback seen in one log.
+See NX02.md. No confirmed fix or change to the baseline.
