@@ -79,3 +79,11 @@ Suspects 1/2 skipped 2690/2665 times. No gameplay in this capture.
 The literal error name is absent, but numeric Vulkan loss and host memory
 allocation failures are present. See [NX02](NX02.md). Neither a regression
 nor dump causality is established. Do not repeat the global dump.
+
+## NX02 — SSBO
+[Static audit](NX02.md) with original EXP21 and R09 unchanged.
+Both shaders index a 512-slot atomic queue with four control words via
+set 2 binding 0 and a dynamic index at push offset 8. No demonstrated
+descriptor truncation. No 64-bit SSBO operations. Runtime binding and
+progress remain unresolved. Numeric device loss and host mapping failures
+observed during bulk capture. No new binary or physical test.

@@ -1,0 +1,38 @@
+--- a/libs/vkd3d-shader/vkd3d_shader_main.c
++++ b/libs/vkd3d-shader/vkd3d_shader_main.c
+@@ -21,6 +21,7 @@
+ #include "vkd3d_shader_private.h"
+ #include "vkd3d_string.h"
+ #include "vkd3d_threads.h"
++#include "vkd3d_atomic.h"
+
+ #include "vkd3d_platform.h"
+
+@@ -34,6 +35,27 @@
+     char filename[1024];
+     FILE *f;
+
++    /* Optional capture build only. One attempt per target and format,
++     * before logging or opening a file, even if Wine ignores exclusive mode. */
++    static uint32_t claimed[4];
++    unsigned int slot;
++
++    if (hash == UINT64_C(0xd4a17001fc5d0f80))
++        slot = 0;
++    else if (hash == UINT64_C(0xb677d48c0873c782))
++        slot = 2;
++    else
++        return;
++
++    if (!strcmp(ext, "spv"))
++        slot++;
++    else if (strcmp(ext, "dxil"))
++        return;
++
++    if (vkd3d_atomic_uint32_compare_exchange(&claimed[slot], 0, 1,
++            vkd3d_memory_order_relaxed, vkd3d_memory_order_relaxed))
++        return;
++
+     snprintf(filename, ARRAY_SIZE(filename), "%s/%016"PRIx64".%s", path, hash, ext);
+
+     INFO("Dumping blob to %s.\n", filename);

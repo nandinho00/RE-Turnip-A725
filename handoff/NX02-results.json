@@ -1,0 +1,70 @@
+{
+  "b677d48c0873c782": {
+    "loops": 11,
+    "operations": {
+      "StorageBuffer OpAtomicCompareExchange %uint": 2,
+      "StorageBuffer OpAtomicIAdd %uint": 15,
+      "StorageBuffer OpAtomicOr %uint": 2,
+      "StorageBuffer OpAtomicUMin %uint": 1,
+      "StorageBuffer OpLoad %uint": 19,
+      "StorageBuffer OpLoad %v4uint": 10,
+      "StorageBuffer OpStore %uint": 3
+    },
+    "queue": {
+      "0..511 OpAtomicCompareExchange": 2,
+      "0..511 OpAtomicUMin": 1,
+      "512 OpAtomicIAdd": 3,
+      "512 OpAtomicOr": 1,
+      "513 OpAtomicIAdd": 2,
+      "513 OpAtomicOr": 1,
+      "514 OpAtomicIAdd": 1,
+      "515 OpAtomicIAdd": 2
+    },
+    "ssbo_stride_bytes": {
+      "16": 10,
+      "4": 42
+    }
+  },
+  "d4a17001fc5d0f80": {
+    "loops": 10,
+    "operations": {
+      "StorageBuffer OpAtomicCompareExchange %uint": 2,
+      "StorageBuffer OpAtomicIAdd %uint": 16,
+      "StorageBuffer OpAtomicOr %uint": 2,
+      "StorageBuffer OpAtomicUMin %uint": 1,
+      "StorageBuffer OpLoad %uint": 20,
+      "StorageBuffer OpLoad %v4uint": 10,
+      "StorageBuffer OpStore %uint": 3,
+      "Workgroup OpAtomicIAdd %uint": 1,
+      "Workgroup OpLoad %uint": 3,
+      "Workgroup OpStore %uint": 2
+    },
+    "queue": {
+      "0..511 OpAtomicCompareExchange": 2,
+      "0..511 OpAtomicUMin": 1,
+      "512 OpAtomicIAdd": 3,
+      "512 OpAtomicOr": 1,
+      "513 OpAtomicIAdd": 2,
+      "513 OpAtomicOr": 1,
+      "514 OpAtomicIAdd": 1,
+      "515 OpAtomicIAdd": 2
+    },
+    "ssbo_stride_bytes": {
+      "16": 10,
+      "4": 44
+    }
+  },
+  "logs": {
+    "Scudo ERROR: internal map failure": 1,
+    "after suspect1 skip=1": 1606,
+    "after suspect2 skip=1": 1607,
+    "before suspect1 skip=1": 1084,
+    "before suspect2 skip=1": 1058,
+    "dump_attempts": 211143,
+    "first_device_loss_line": 181377,
+    "incorrect mode flag: x": 211143,
+    "loss_lines": 44099,
+    "mmap() error Out of memory": 1065,
+    "unique_dump_paths": 7777
+  }
+}
