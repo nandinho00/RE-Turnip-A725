@@ -108,3 +108,5 @@ See NX02.md. No confirmed fix or change to the baseline.
 ## NX02 — EXP21 MR45752
 
 [Port de três correções IR3 para a EXP21](MR45752/README.md). NX02v1 inalterado. Primeiro ensaio Shadow ignorado e Cluster permitido. Validação física pendente.
+
+MR45752 com NX02v1, Cluster permitido e Shadow ignorado. Travamento pré-menu relatado, duas esperas -4, OOM explícito em um log Wine. [Análise](MR45752/README.md#resultado-físico-informado-em-12122026).

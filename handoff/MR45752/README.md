@@ -51,5 +51,35 @@ VKD3D_LOG_FILE=./nx02-mr45752.log
 Verificar fresh compile para d4a17001fc5d0f80 e b677d48c0873c782,
 skip=1 para Shadow e skip=0 para Cluster. Registrar a transição do menu,
 o carregamento, a geometria e o primeiro vr=-4 se ocorrer. Uma submissão
-aceita não comprova conclusão. Sem teste físico até o momento.
+aceita não comprova conclusão. Ver resultado físico abaixo.
 Para reverter, selecionar a EXP21 original e retirar FRESH_SHADER.
+
+## Resultado físico informado em 12/12/2026
+
+POCO F5, congelamento após compilação, antes do menu. Os dois logs VKD3D
+confirmam fresh compile para ambos, identifier-size=0, Cluster permitido
+e Shadow ignorado. Todos os 36 registros nx_observe com hash mapeiam
+2064 bytes no offset 184320. Cada execução reutiliza uma mesma faixa
+nas amostras dos dois shaders. Os fills de zeros são comandos registrados.
+
+| VKD3D | Cluster / Shadow observados | Último Cluster em last-observed | Primeira espera -4 |
+|---|---|---|---|
+| TXT avulso | 10 / 11 | 51333 | linha 82, alvo 58742 |
+| TXT no ZIP | 6 / 9 | 66798 | linha 67, alvo 76170 |
+
+No ZIP, submit 66798 retornou 0 com sinal solicitado 76162 no mesmo
+semáforo da espera 76170. No avulso, 51317 retornou 0 com sinal 58725,
+sem retorno individual demonstrado para 51333. Não há prova de conclusão
+ou identificação do comando que causou a perda. Falhas de apresentação,
+transferências e resets de allocator aparecem depois do primeiro -4.
+
+Wine 17h21 registra pressão Scudo na linha 1723 e consulta da opção de
+perda do dispositivo na 11173. Wine 17h29 registra OUT_OF_DATE na 863,
+consulta vendor.mesa.vk.abort.on.device.loss na 864, falha de mapeamento
+Scudo na 869 e vkAllocateCommandBuffers -1 na 873. A consulta ocorre nos
+caminhos de perda em vk_device.c e vk_queue.c. A ordem das mensagens não
+prova causalidade. Sem relógio comum ou Build ID nesses logs, evitar
+pareamento definitivo dos arquivos e atribuição a uma quirk específica.
+
+Controle proposto com o mesmo pacote, fresh mantido e apenas
+VKD3D_RE9_SKIP_SUSPECT2 alterado para 1. Sem fullsync ou dumps.
