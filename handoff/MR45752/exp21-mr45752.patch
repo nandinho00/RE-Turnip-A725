@@ -1,0 +1,143 @@
+diff --git a/src/freedreno/common/freedreno_dev_info.h b/src/freedreno/common/freedreno_dev_info.h
+index 27f0aae..b161992 100644
+--- a/src/freedreno/common/freedreno_dev_info.h
++++ b/src/freedreno/common/freedreno_dev_info.h
+@@ -449,6 +449,19 @@ struct fd_dev_info {
+        * for fragment shading rate to be read correctly.
+        * This workaround was seen in the prop driver v512.762.12.
+        */
++      /* On a7xx gen1 a dummy prefetch sam in a non-fragment shader preamble
++       * may cause GPU faults. The blob doesn't emit any descriptor prefetches
++       * outside of FS.
++       */
++      bool non_fs_descriptor_prefetch_quirk;
++
++      /* On a7xx gen1 alias.tex gives wrong results when the alias registers
++       * are GPRs that the shader also uses, as happens when an alias group
++       * reuses the GPRs of some of its sources. The blob only uses r40+ for
++       * alias registers there.
++       */
++      bool alias_tex_no_gpr_reuse_quirk;
++
+       bool reading_shading_rate_requires_smask_quirk;
+ 
+       /* Whether the ray_intersection instruction is present. */
+@@ -516,6 +529,11 @@ struct fd_dev_info {
+        * of dst_type
+        */
+       bool QCTDD06363318_movs_half : 1;
++
++      /* Control flow in the early preamble may cause corruptions, e.g. with
++       * several back to back draws using the same VS.
++       */
++      bool QCTDD07073560_no_ep_branch : 1;
+       /* On a7xx gen1/gen2, when the FS varyings in VPC take an odd number of
+        * vec4 slots (+ some conditions about number of contexts and visible
+        * prims that are impossible to detect), VPC_PS_CNTL::NUMNONPOSVAR has to
+diff --git a/src/freedreno/common/freedreno_dev_info.py b/src/freedreno/common/freedreno_dev_info.py
+index 2dfad14..4a06e2c 100644
+--- a/src/freedreno/common/freedreno_dev_info.py
++++ b/src/freedreno/common/freedreno_dev_info.py
+@@ -40,6 +40,7 @@ class CCUColorCacheFraction(Enum):
+     THREE_QUARTER = 3  # a8xx_gen2 and later
+ 
+ quirk_names = {
++    "QCTDD07073560": "no_ep_branch",
+     "QCTDD06363318": "movs_half",
+     "QCTDD08049535": "numnonposvar_alignment",
+     "QCTDD08407086": "cs_lock_unlock",
+diff --git a/src/freedreno/common/freedreno_devices.py b/src/freedreno/common/freedreno_devices.py
+index 7d3406a..4fbe7c6 100644
+--- a/src/freedreno/common/freedreno_devices.py
++++ b/src/freedreno/common/freedreno_devices.py
+@@ -804,6 +804,9 @@ a7xx_base = GPUProps(
+     )
+ 
+ a7xx_gen1 = GPUProps(
++        non_fs_descriptor_prefetch_quirk = True,
++        QCTDD07073560 = True,
++        alias_tex_no_gpr_reuse_quirk = True,
+         supports_uav_ubwc = True,
+         enable_tp_ubwc_flag_hint = True,
+         reading_shading_rate_requires_smask_quirk = True,
+diff --git a/src/freedreno/ir3/ir3_alias.c b/src/freedreno/ir3/ir3_alias.c
+index 6eeccfb..c5c8632 100644
+--- a/src/freedreno/ir3/ir3_alias.c
++++ b/src/freedreno/ir3/ir3_alias.c
+@@ -373,8 +373,13 @@ alloc_alias(struct alias_table_state *state, struct ir3_instruction *instr,
+     */
+    unsigned best_reg = INVALID_REG;
+    unsigned best_num_reused = 0;
++   bool can_reuse =
++      !instr->block->shader->compiler->info->props.alias_tex_no_gpr_reuse_quirk;
+ 
+    foreach_src_in_alias_group_n (alias, alias_n, instr, first_src_n) {
++      if (!can_reuse)
++         break;
++
+       if (used_regs[alias_n] == INVALID_REG) {
+          /* No (free) GPR is used by this alias. */
+          continue;
+diff --git a/src/freedreno/ir3/ir3_legalize.c b/src/freedreno/ir3/ir3_legalize.c
+index 8e8fe5e..0ab930e 100644
+--- a/src/freedreno/ir3/ir3_legalize.c
++++ b/src/freedreno/ir3/ir3_legalize.c
+@@ -2522,6 +2522,7 @@ ir3_legalize(struct ir3 *ir, struct ir3_shader_variant *so, int *max_bary,
+    bool gpr_in_preamble = false;
+    bool pred_in_preamble = false;
+    bool relative_in_preamble = false;
++   bool branch_in_preamble = false;
+    bool in_preamble = start_block != ir3_start_block(ir);
+    bool has_preamble = start_block != ir3_start_block(ir);
+ 
+@@ -2564,6 +2565,26 @@ ir3_legalize(struct ir3 *ir, struct ir3_shader_variant *so, int *max_bary,
+              !(instr->dsts[0]->flags & IR3_REG_UNIFORM)) {
+             pred_in_preamble = true;
+          }
++
++         /* Only conditional branches indicate control flow in the preamble.
++          * The preamble itself always has an unconditional jump at the end of
++          * its empty else block, it's removed later by opt_jump.
++          */
++         if (in_preamble) {
++            switch (instr->opc) {
++            case OPC_BR:
++            case OPC_BRAO:
++            case OPC_BRAA:
++            case OPC_BRAC:
++            case OPC_BANY:
++            case OPC_BALL:
++            case OPC_BRAX:
++               branch_in_preamble = true;
++               break;
++            default:
++               break;
++            }
++         }
+       }
+    }
+ 
+@@ -2572,6 +2593,10 @@ ir3_legalize(struct ir3 *ir, struct ir3_shader_variant *so, int *max_bary,
+       ir->compiler->info->props.has_early_preamble &&
+       !(ir3_shader_debug & IR3_DBG_NOEARLYPREAMBLE);
+ 
++   if (branch_in_preamble && so->early_preamble &&
++       IR3_QUIRK(ir->compiler, QCTDD07073560_no_ep_branch))
++      so->early_preamble = false;
++
+    if (relative_in_preamble && so->early_preamble &&
+        IR3_QUIRK(ctx->compiler, QCTDD10789828_no_a0_ep))
+       so->early_preamble = false;
+diff --git a/src/freedreno/ir3/ir3_nir.c b/src/freedreno/ir3/ir3_nir.c
+index 6e6f09e..b0cbc3f 100644
+--- a/src/freedreno/ir3/ir3_nir.c
++++ b/src/freedreno/ir3/ir3_nir.c
+@@ -1676,6 +1676,8 @@ ir3_nir_lower_variant(struct ir3_shader_variant *so,
+    progress |= OPT(s, ir3_nir_lower_ubo_loads, so);
+ 
+    if (so->compiler->gen >= 7 &&
++       (s->info.stage == MESA_SHADER_FRAGMENT ||
++        !so->compiler->info->props.non_fs_descriptor_prefetch_quirk) &&
+        !(ir3_shader_debug & (IR3_DBG_NOPREAMBLE | IR3_DBG_NODESCPREFETCH)))
+       progress |= OPT(s, ir3_nir_opt_prefetch_descriptors, so);
+ 

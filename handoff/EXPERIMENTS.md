@@ -104,3 +104,7 @@ skipped. Full zero fills observed as commands. First timeline loss at
 NX02v1 follow-up — reported transition freeze shifted to gameplay loading
 with fullsync. Activation unverified, Android fallback seen in one log.
 See NX02.md. No confirmed fix or change to the baseline.
+
+## NX02 — EXP21 MR45752
+
+[Port de três correções IR3 para a EXP21](MR45752/README.md). NX02v1 inalterado. Primeiro ensaio Shadow ignorado e Cluster permitido. Validação física pendente.
