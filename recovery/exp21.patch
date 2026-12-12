@@ -1,0 +1,2706 @@
+diff --git a/android-aarch64.txt b/android-aarch64.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..c19d06179b5fd34e41dec703c7f579cd5f7961ae
+--- /dev/null
++++ b/android-aarch64.txt
+@@ -0,0 +1,14 @@
++[binaries]
++ar = '/workspace/RE-Turnip-A725/turnip_workdir/android-ndk-r29/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-ar'
++c = ['/workspace/RE-Turnip-A725/turnip_workdir/android-ndk-r29/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android35-clang']
++cpp = ['/workspace/RE-Turnip-A725/turnip_workdir/android-ndk-r29/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android35-clang++', '-fno-exceptions', '-fno-unwind-tables', '-fno-asynchronous-unwind-tables', '--start-no-unused-arguments', '-static-libstdc++', '--end-no-unused-arguments']
++c_ld = '/workspace/RE-Turnip-A725/turnip_workdir/android-ndk-r29/toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld'
++cpp_ld = '/workspace/RE-Turnip-A725/turnip_workdir/android-ndk-r29/toolchains/llvm/prebuilt/linux-x86_64/bin/ld.lld'
++strip = '/workspace/RE-Turnip-A725/turnip_workdir/android-ndk-r29/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip'
++pkg-config = ['env', 'PKG_CONFIG_LIBDIR=/workspace/RE-Turnip-A725/turnip_workdir/android-ndk-r29/toolchains/llvm/prebuilt/linux-x86_64/bin/pkg-config', '/usr/bin/pkg-config']
++
++[host_machine]
++system = 'android'
++cpu_family = 'aarch64'
++cpu = 'armv8'
++endian = 'little'
+diff --git a/include/android_stub/cutils/native_handle.h b/include/android_stub/cutils/native_handle.h
+index e46e7cdb54e498ddb17be5cbcf0fa62622552bec..ef5d472f84535b064ce59abe548b16733ae950f6 100644
+--- a/include/android_stub/cutils/native_handle.h
++++ b/include/android_stub/cutils/native_handle.h
+@@ -46,7 +46,7 @@ typedef struct native_handle
+ #endif
+ } native_handle_t;
+ 
+-typedef const native_handle_t* buffer_handle_t;
++typedef void* buffer_handle_t;
+ 
+ /*
+  * Closes the file descriptors contained in this native_handle_t, which may
+diff --git a/meson.build b/meson.build
+index 24c3dc52821eebdbdcbf57af13ee21172eac6ed0..562bb58aa8cf93312f37de189962f147390703ea 100644
+--- a/meson.build
++++ b/meson.build
+@@ -1501,7 +1501,6 @@ else
+   _trial_msvc = [
+     '-Werror=pointer-arith',
+     '-Werror=vla',
+-    '-Werror=gnu-empty-initializer',
+     '-Wgnu-pointer-arith',
+   ]
+   c_msvc_compat_args += cc.get_supported_arguments(_trial_msvc)
+diff --git a/native.txt b/native.txt
+new file mode 100644
+index 0000000000000000000000000000000000000000..b634df0e1feba47646ac6e9178cfab106e6d6c7e
+--- /dev/null
++++ b/native.txt
+@@ -0,0 +1,11 @@
++[build_machine]
++c = ['clang']
++cpp = ['clang++']
++ar = 'llvm-ar'
++strip = 'llvm-strip'
++c_ld = 'ld.lld'
++cpp_ld = 'ld.lld'
++system = 'linux'
++cpu_family = 'x86_64'
++cpu = 'x86_64'
++endian = 'little'
+diff --git a/src/compiler/nir/nir_opcodes.py b/src/compiler/nir/nir_opcodes.py
+index f7336728c95cdbec9e557a71b1c6af52bc7e2bcc..e0cf396364793f57cd601aea347ed37997ff9442 100644
+--- a/src/compiler/nir/nir_opcodes.py
++++ b/src/compiler/nir/nir_opcodes.py
+@@ -1171,6 +1171,8 @@ if (nir_is_rounding_mode_rtz(execution_mode, bit_size)) {
+ } else {
+    if (bit_size == 32)
+       dst = fmaf(src0, src1, src2);
++   else if (bit_size == 16)
++      dst = _mesa_reduce_double_for_f16(fma(src0, src1, src2));
+    else
+       dst = fma(src0, src1, src2);
+ }
+@@ -1187,6 +1189,8 @@ if (nir_is_rounding_mode_rtz(execution_mode, bit_size)) {
+ } else {
+    if (bit_size == 32)
+       dst = fmaf(src0, src1, src2);
++   else if (bit_size == 16)
++      dst = _mesa_reduce_double_for_f16(fma(src0, src1, src2));
+    else
+       dst = fma(src0, src1, src2);
+ }
+diff --git a/src/compiler/nir/tests/builder_tests.cpp b/src/compiler/nir/tests/builder_tests.cpp
+index 45ece5bbde3a567cc3dc233f282f242a90b4402d..76834d04db8fc424efa0eb521675c81eb984bb28 100644
+--- a/src/compiler/nir/tests/builder_tests.cpp
++++ b/src/compiler/nir/tests/builder_tests.cpp
+@@ -69,6 +69,7 @@ protected:
+ 
+ /* Allow grouping the tests while still sharing the helpers. */
+ class nir_extract_bits_test : public nir_builder_test {};
++class nir_constant_folding_test : public nir_builder_test {};
+ 
+ } // namespace
+ 
+@@ -124,3 +125,24 @@ TEST_F(nir_extract_bits_test, mixed_bit_sizes)
+    ASSERT_EQ(nir_src_comp_as_uint(val, 0), 0x06050403);
+    ASSERT_EQ(nir_src_comp_as_uint(val, 1), 0x0a090807);
+ }
++
++TEST_F(nir_constant_folding_test, ffma_fp16_no_double_rounding)
++{
++   /* Exact 16-bit FMA lands just above an even-tie binary16 midpoint, where
++    * rounding double -> float -> half double-rounds down to the even value.
++    */
++   store_test_val(nir_ffma(b, nir_imm_intN_t(b, 0x3c20, 16),
++                           nir_imm_intN_t(b, 0x3c10, 16),
++                           nir_imm_intN_t(b, 0x0001, 16)));
++   store_test_val(nir_ffma_weak(b, nir_imm_intN_t(b, 0x5801, 16),
++                                nir_imm_intN_t(b, 0x3bff, 16),
++                                nir_imm_intN_t(b, 0x0401, 16)));
++
++   NIR_PASS(_, b->shader, nir_opt_constant_folding);
++
++   nir_src val0 = nir_src_for_ssa(test_val(0));
++   nir_src val1 = nir_src_for_ssa(test_val(1));
++
++   ASSERT_EQ(nir_src_as_uint(val0), 0x3c31u);
++   ASSERT_EQ(nir_src_as_uint(val1), 0x5801u);
++}
+diff --git a/src/freedreno/vulkan/meson.build b/src/freedreno/vulkan/meson.build
+index b019710397504d61be50150da993c2936fc72b81..54131ddd8461efc630238f2bb3a0287738db2f68 100644
+--- a/src/freedreno/vulkan/meson.build
++++ b/src/freedreno/vulkan/meson.build
+@@ -42,6 +42,7 @@ libtu_files = files(
+   'tu_cs_breadcrumbs.cc',
+   'tu_cs.cc',
+   'tu_device.cc',
++  'tu_re9_visibility.cc',
+   'tu_descriptor_set.cc',
+   'tu_dynamic_rendering.cc',
+   'tu_event.cc',
+diff --git a/src/freedreno/vulkan/tu_clear_blit.cc b/src/freedreno/vulkan/tu_clear_blit.cc
+index 959c0d6874b7359889a6d507b2949e6e602f1492..37e782bce17b4732d9a4c5f9badb519e896f5f90 100644
+--- a/src/freedreno/vulkan/tu_clear_blit.cc
++++ b/src/freedreno/vulkan/tu_clear_blit.cc
+@@ -4061,6 +4061,7 @@ tu_cmd_fill_buffer_addr(VkCommandBuffer commandBuffer,
+ {
+    VK_FROM_HANDLE(tu_cmd_buffer, cmd, commandBuffer);
+ 
++   tu_re9_visibility_fill(commandBuffer, dstAddr, fillSize, data);
+    TU_CALLX(cmd->device, tu_cmd_fill_buffer)(commandBuffer, dstAddr, fillSize,
+                                              data);
+ }
+diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
+index 89cc31ca2037b0cf29080fca346b0c97639994fd..cc41b08976475e6e9d22781c5ef10f30e7b3a9e0 100644
+--- a/src/freedreno/vulkan/tu_cmd_buffer.cc
++++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
+@@ -363,7 +363,13 @@ tu6_emit_flushes(struct tu_cmd_buffer *cmd_buffer,
+    BITMASK_ENUM(tu_cmd_flush_bits) flushes = cache->flush_bits;
+    cache->flush_bits = 0;
+ 
+-   if (TU_DEBUG(FLUSHALL))
++   /* Exercise the conservative cache path on FD725 without relying on the
++    * Android launcher forwarding TU_DEBUG to the driver process.
++    */
++   if (TU_DEBUG(FLUSHALL) ||
++       (CHIP == A7XX &&
++        static_cast<uint32_t>(cmd_buffer->device->physical_device->dev_id.chip_id) ==
++           0x07030002u))
+       flushes |= TU_CMD_FLAG_ALL_CLEAN | TU_CMD_FLAG_ALL_INVALIDATE;
+ 
+    if (TU_DEBUG(SYNCDRAW))
+diff --git a/src/freedreno/vulkan/tu_device.cc b/src/freedreno/vulkan/tu_device.cc
+index 43e7f41c9c844f814408362eb491f1bcae27788d..7f21b882714b8c21286cdd99217463eb077a51db 100644
+--- a/src/freedreno/vulkan/tu_device.cc
++++ b/src/freedreno/vulkan/tu_device.cc
+@@ -122,6 +122,8 @@ tu_device_get_cache_uuid(struct tu_physical_device *device, void *uuid)
+       return -1;
+ 
+    _mesa_blake3_update(&ctx, &chip_id, sizeof(chip_id));
++   const unsigned re9_mode=tu_re9_repair_mode();
++   _mesa_blake3_update(&ctx,&re9_mode,sizeof(re9_mode));
+    _mesa_blake3_update(&ctx, &device->uche_trap_base, sizeof(device->uche_trap_base));
+    _mesa_blake3_update(&ctx, &device->compiler_options,
+                        sizeof(device->compiler_options));
+@@ -3295,6 +3297,7 @@ tu_CreateDevice(VkPhysicalDevice physicalDevice,
+ 
+    device->vis_stream_count = 0;
+ 
++   tu_re9_visibility_install(device);
+    *pDevice = tu_device_to_handle(device);
+    return VK_SUCCESS;
+ 
+diff --git a/src/freedreno/vulkan/tu_device.h b/src/freedreno/vulkan/tu_device.h
+index cf48f0d1831e1f34eb4cd716f9e5f920085179ec..533a200894be33aecc7110f8e0f684a232f133de 100644
+--- a/src/freedreno/vulkan/tu_device.h
++++ b/src/freedreno/vulkan/tu_device.h
+@@ -524,6 +524,64 @@ struct TU_TESS<chip_range(CHIP >= A8XX)> {
+    static const size_t BO_SIZE = FACTOR_SIZE + PARAM_SIZE;
+ };
+ 
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_readback_submit(struct tu_queue *,const struct vk_queue_submit *,bool);
++void tu_re9_poll_indirect(struct tu_queue *);
++unsigned tu_re9_repair_mode();
++unsigned tu_re9_audit_input(const VkPipelineShaderStageCreateInfo *,bool,uint64_t *);
+ struct tu_device_memory
+ {
+    struct vk_device_memory vk;
+diff --git a/src/freedreno/vulkan/tu_knl_kgsl.cc b/src/freedreno/vulkan/tu_knl_kgsl.cc
+index 68a684b52bc92b09fd977b8608f449e6fb07c4eb..d58b7a1cf3b11ad9167376ae742b6180c9980fdc 100644
+--- a/src/freedreno/vulkan/tu_knl_kgsl.cc
++++ b/src/freedreno/vulkan/tu_knl_kgsl.cc
+@@ -3,6 +3,15 @@
+  * SPDX-License-Identifier: MIT
+  */
+ 
++#include <atomic>
++#include <new>
++#include <android/log.h>
++#include <sys/system_properties.h>
++#include <unistd.h>
++#include <atomic>
++#include <new>
++#include <android/log.h>
++#include <unistd.h>
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <linux/dma-heap.h>
+@@ -47,6 +56,91 @@ safe_ioctl(int fd, unsigned long request, void *arg)
+    return ret;
+ }
+ 
++// Runs independently of Vulkan calls and the shader log quotas. The thread
++// owns no Vulkan objects and is joined before KGSL destroys its context.
++struct re9_kgsl_monitor {
++   tu_queue *queue;
++   pthread_t thread;
++   std::atomic<bool> stop{false}, active{false};
++   std::atomic<uint32_t> entered{0}, returned{0}, accepted{0}, submitted{0};
++   std::atomic<uint32_t> failures{0}, timeouts{0}, wait_errors{0}, reset{0};
++   std::atomic<int> last_error{0}, submit_errno{0};
++};
++
++static void *
++re9_kgsl_monitor_main(void *arg)
++{
++   auto &mon=*static_cast<re9_kgsl_monitor *>(arg);
++   const auto queue=mon.queue;
++   uint64_t last_gpu_progress=0, last_return=0, last_log=0;
++   uint32_t retired=0, consumed=0, prev_return=0, prev_entered=0;
++   uint32_t prev_failures=0, prev_timeouts=0, prev_errors=0, prev_reset=0;
++   const char *previous="";
++   bool have_retired=false, have_consumed=false, was_pending=false;
++   while (!mon.stop.load(std::memory_order_relaxed)) {
++      if (mon.active.load(std::memory_order_acquire)) {
++         auto timestamp=[&](kgsl_timestamp_type type,uint32_t &value) {
++            kgsl_cmdstream_readtimestamp_ctxtid req{};
++            req.context_id=queue->msm_queue_id;
++            req.type=type;
++            int ret=ioctl(queue->device->fd,IOCTL_KGSL_CMDSTREAM_READTIMESTAMP_CTXTID,&req);
++            if (ret==0) value=req.timestamp;
++            return ret==0 ? 0 : errno;
++         };
++         uint32_t next_retired=retired,next_consumed=consumed;
++         int read_errno=timestamp(KGSL_TIMESTAMP_RETIRED,next_retired);
++         if (!read_errno) tu_re9_poll_indirect(queue);
++         int consumed_errno=timestamp(KGSL_TIMESTAMP_CONSUMED,next_consumed);
++         uint64_t now=os_time_get_nano();
++         uint32_t entered=mon.entered.load(), returned=mon.returned.load();
++         uint32_t last=mon.submitted.load(), accepted=mon.accepted.load(std::memory_order_acquire);
++         uint32_t failures=mon.failures.load(),timeouts=mon.timeouts.load();
++         uint32_t errors=mon.wait_errors.load(),reset=mon.reset.load();
++         if (!last_gpu_progress || (!read_errno && (!have_retired || retired!=next_retired)) ||
++             (!consumed_errno && (!have_consumed || consumed!=next_consumed)))
++            last_gpu_progress=now;
++         if (!last_return || returned!=prev_return || entered!=prev_entered)
++            last_return=now;
++         retired=next_retired;
++         consumed=next_consumed;
++         have_retired|=!read_errno;
++         have_consumed|=!consumed_errno;
++         bool pending=accepted && !read_errno && int32_t(last-retired)>0;
++         if (pending && !was_pending) last_gpu_progress=now;
++         was_pending=pending;
++         uint64_t gpu_s=(now-last_gpu_progress)/1000000000ull;
++         uint64_t cpu_s=(now-last_return)/1000000000ull;
++         bool busy=entered!=returned;
++         const char *state=read_errno ? "read-error" :
++             pending ? (gpu_s>=15 ? "gpu-no-progress" : "gpu-pending") :
++             busy ? (cpu_s>=15 ? "submit-no-return" : "submit-in-progress") : "queue-drained";
++         bool changed=strcmp(state,previous)!=0;
++         bool error_changed=failures!=prev_failures || timeouts!=prev_timeouts ||
++             errors!=prev_errors || reset!=prev_reset;
++         if (!last_log || ((changed || error_changed) && now-last_log>=3000000000ull) ||
++             now-last_log>=(pending || busy ? 5000000000ull : 15000000000ull)) {
++            __android_log_print(ANDROID_LOG_INFO,"RE9KGSL",
++               "ctx=%u state=%s entered=%u returned=%u gpu_submits=%u last=%u consumed=%u retired=%u pending_ts=%u inflight=%u gpu_quiet_s=%llu submit_quiet_s=%llu submit_fail=%u vk_error=%d submit_errno=%d wait_timeout=%u wait_error=%u reset=%u read_errno=%d consumed_errno=%d",
++               queue->msm_queue_id,state,entered,returned,accepted,last,consumed,retired,
++               pending ? last-retired : 0,entered-returned,
++               (unsigned long long)gpu_s,(unsigned long long)cpu_s,
++               failures,mon.last_error.load(),mon.submit_errno.load(),timeouts,errors,
++               reset,read_errno,consumed_errno);
++            previous=state;
++            last_log=now;
++            prev_failures=failures;
++            prev_timeouts=timeouts;
++            prev_errors=errors;
++            prev_reset=reset;
++         }
++         prev_entered=entered;
++         prev_return=returned;
++      }
++      if (!mon.stop.load(std::memory_order_relaxed)) usleep(1000000);
++   }
++   return nullptr;
++}
++
+ static int
+ kgsl_submitqueue_new(struct tu_device *dev, struct tu_queue *queue)
+ {
+@@ -56,11 +150,37 @@ kgsl_submitqueue_new(struct tu_device *dev, struct tu_queue *queue)
+               KGSL_CONTEXT_PREAMBLE,
+    };
+ 
++   bool fault_info=false;
++   if (static_cast<uint32_t>(dev->physical_device->dev_id.chip_id)==0x07030002u) {
++      char property[PROP_VALUE_MAX]{};
++      fault_info=__system_property_get("debug.re9vis.fault",property)>0 && !strcmp(property,"1");
++      if (fault_info) req.flags|=KGSL_CONTEXT_FAULT_INFO;
++   }
+    int ret = safe_ioctl(dev->physical_device->local_fd, IOCTL_KGSL_DRAWCTXT_CREATE, &req);
++   if (ret && fault_info && (errno==EINVAL || errno==EOPNOTSUPP)) {
++      fault_info=false;
++      req.flags&=~KGSL_CONTEXT_FAULT_INFO;
++      ret=safe_ioctl(dev->physical_device->local_fd, IOCTL_KGSL_DRAWCTXT_CREATE, &req);
++   }
+    if (ret)
+       return ret;
++   if (fault_info)
++      __android_log_print(ANDROID_LOG_INFO,"RE9KGSL","fault-info ctx=%u enabled=1",req.drawctxt_id);
+ 
+    queue->msm_queue_id = req.drawctxt_id;
++   queue->re9_monitor = nullptr;
++   if (static_cast<uint32_t>(dev->physical_device->dev_id.chip_id)==0x07030002u) {
++      auto monitor=new (std::nothrow) re9_kgsl_monitor{};
++      if (monitor) {
++         monitor->queue=queue;
++         if (!pthread_create(&monitor->thread,nullptr,re9_kgsl_monitor_main,monitor))
++            queue->re9_monitor=monitor;
++         else
++            delete monitor;
++      }
++      __android_log_print(ANDROID_LOG_INFO,"RE9KGSL","monitor ctx=%u active=%u",
++                          queue->msm_queue_id,queue->re9_monitor!=nullptr);
++   }
+ 
+    return 0;
+ }
+@@ -68,6 +188,12 @@ kgsl_submitqueue_new(struct tu_device *dev, struct tu_queue *queue)
+ static void
+ kgsl_submitqueue_close(struct tu_device *dev, struct tu_queue *queue)
+ {
++   if (auto monitor=queue->re9_monitor) {
++      monitor->stop.store(true,std::memory_order_relaxed);
++      pthread_join(monitor->thread,nullptr);
++      delete monitor;
++      queue->re9_monitor=nullptr;
++   }
+    struct kgsl_drawctxt_destroy req = {
+       .drawctxt_id = queue->msm_queue_id,
+    };
+@@ -852,6 +978,54 @@ get_relative_ms(uint64_t abs_timeout_ns)
+    return relative_ms > INT_MAX ? -1 : relative_ms;
+ }
+ 
++static void
++re9_log_fault_report(tu_device *device,unsigned ctx)
++{
++   // At most one report per active failure burst. Never read GPU_RESET_STAT
++   // here because it clears the state observed by the normal driver path.
++   static std::atomic<unsigned> reports{0};
++   if (reports.fetch_add(1,std::memory_order_relaxed)>=2) return;
++   kgsl_fault_report report{};
++   report.context_id=ctx;
++   if (ioctl(device->fd,IOCTL_KGSL_GET_FAULT_REPORT,&report)!=0) {
++      __android_log_print(ANDROID_LOG_INFO,"RE9KGSL","fault-report ctx=%u unavailable errno=%d",ctx,errno);
++      return;
++   }
++   kgsl_fault types[KGSL_FAULT_TYPE_MAX]{};
++   if (!report.faultnents || report.faultnents>KGSL_FAULT_TYPE_MAX) {
++      __android_log_print(ANDROID_LOG_INFO,"RE9KGSL","fault-report ctx=%u types=%u",ctx,report.faultnents);
++      return;
++   }
++   report.faultlist=reinterpret_cast<uintptr_t>(types);
++   report.faultsize=sizeof(types[0]);
++   const unsigned count=report.faultnents;
++   if (ioctl(device->fd,IOCTL_KGSL_GET_FAULT_REPORT,&report)!=0) {
++      __android_log_print(ANDROID_LOG_INFO,"RE9KGSL","fault-report-detail ctx=%u errno=%d",ctx,errno);
++      return;
++   }
++   for (unsigned i=0;i<count;i++) {
++      if (types[i].type!=KGSL_FAULT_TYPE_PAGEFAULT || !types[i].count) continue;
++      kgsl_pagefault_report entries[8]{};
++      // Avoid depending on an undocumented partial-list behavior in KGSL.
++      if (types[i].count>8) {
++         __android_log_print(ANDROID_LOG_INFO,"RE9KGSL","fault-page-count ctx=%u count=%u",ctx,types[i].count);
++         return;
++      }
++      const unsigned n=types[i].count;
++      types[i].fault=reinterpret_cast<uintptr_t>(entries);
++      types[i].size=sizeof(entries[0]);
++      if (ioctl(device->fd,IOCTL_KGSL_GET_FAULT_REPORT,&report)!=0) {
++         __android_log_print(ANDROID_LOG_INFO,"RE9KGSL","fault-page-detail ctx=%u errno=%d",ctx,errno);
++         return;
++      }
++      for (unsigned j=0;j<n && j<types[i].count;j++)
++         __android_log_print(ANDROID_LOG_ERROR,"RE9KGSL","fault-page ctx=%u address=%016llx flags=%x",
++                              ctx,(unsigned long long)entries[j].fault_addr,entries[j].fault_type);
++      return;
++   }
++   __android_log_print(ANDROID_LOG_INFO,"RE9KGSL","fault-report ctx=%u no-pagefault-listed",ctx);
++}
++
+ static VkResult
+ kgsl_timestamp_error(
+    struct tu_device *device, unsigned int context_id, unsigned int timestamp, const char *operation, int error)
+@@ -859,6 +1033,18 @@ kgsl_timestamp_error(
+    if (error == ETIMEDOUT)
+       return VK_TIMEOUT;
+ 
++   if (error==EDEADLK || error==EPROTO || error==ENOENT) {
++      __android_log_print(ANDROID_LOG_ERROR,"RE9KGSL",
++                          "timestamp-failure ctx=%u target=%u op=%s errno=%d",
++                          context_id,timestamp,operation,error);
++      if (error!=ENOENT) re9_log_fault_report(device,context_id);
++   }
++
++   if (error==EDEADLK || error==EPROTO || error==ENOENT)
++      __android_log_print(ANDROID_LOG_ERROR,"RE9KGSL",
++                          "timestamp-failure ctx=%u target=%u op=%s errno=%d",
++                          context_id,timestamp,operation,error);
++
+    /* - EPROTO - Device faulted since the last check;
+     * - ENOENT - Context has been detached.
+     */
+@@ -889,7 +1075,7 @@ kgsl_poll_timestamp(struct tu_device *device, unsigned int context_id, unsigned
+  * which could lead to waiting substantially longer than requested
+  */
+ static VkResult
+-wait_timestamp_safe(struct tu_device *device, unsigned int context_id, unsigned int timestamp, uint64_t abs_timeout_ns)
++wait_timestamp_impl(struct tu_device *device, unsigned int context_id, unsigned int timestamp, uint64_t abs_timeout_ns)
+ {
+    struct kgsl_device_waittimestamp_ctxtid wait = {
+       .context_id = context_id,
+@@ -912,13 +1098,27 @@ wait_timestamp_safe(struct tu_device *device, unsigned int context_id, unsigned
+    }
+ }
+ 
++static VkResult
++wait_timestamp_safe(struct tu_device *device,unsigned int context_id,unsigned int timestamp,
++                    uint64_t abs_timeout_ns,re9_kgsl_monitor *monitor)
++{
++   const bool can_block=get_relative_ms(abs_timeout_ns)!=0;
++   auto result=wait_timestamp_impl(device,context_id,timestamp,abs_timeout_ns);
++   if (monitor) {
++      if (result==VK_TIMEOUT && can_block) monitor->timeouts.fetch_add(1);
++      else if (result!=VK_SUCCESS && result!=VK_TIMEOUT) monitor->wait_errors.fetch_add(1);
++   }
++   return result;
++}
++
+ static VkResult
+ kgsl_queue_wait_fence(struct tu_queue *queue, uint32_t fence,
+                       uint64_t timeout_ns)
+ {
+    uint64_t abs_timeout_ns = os_time_get_absolute_timeout(timeout_ns);
+ 
+-   return wait_timestamp_safe(queue->device, queue->msm_queue_id, fence, abs_timeout_ns);
++   return wait_timestamp_safe(queue->device,queue->msm_queue_id,fence,abs_timeout_ns,
++                              queue->re9_monitor);
+ }
+ 
+ static VkResult
+@@ -968,7 +1168,7 @@ kgsl_syncobj_wait(struct tu_device *device,
+       return VK_TIMEOUT;
+ 
+    case KGSL_SYNCOBJ_STATE_TS: {
+-      return wait_timestamp_safe(device, s->queue->msm_queue_id, s->timestamp, abs_timeout_ns);
++      return wait_timestamp_safe(device,s->queue->msm_queue_id,s->timestamp,abs_timeout_ns,s->queue->re9_monitor);
+    }
+ 
+    case KGSL_SYNCOBJ_STATE_FD: {
+@@ -1081,7 +1281,7 @@ kgsl_syncobj_wait_any(struct tu_device* device, struct kgsl_syncobj **syncobjs,
+    }
+ 
+    if (u_vector_length(&poll_fds) == 0) {
+-      result = wait_timestamp_safe(device, queue->msm_queue_id, lowest_timestamp, MIN2(abs_timeout_ns, INT64_MAX));
++      result = wait_timestamp_safe(device,queue->msm_queue_id,lowest_timestamp,MIN2(abs_timeout_ns,INT64_MAX),queue->re9_monitor);
+    } else {
+       int ret, i;
+ 
+@@ -1506,7 +1706,7 @@ kgsl_bind_finalize(struct tu_kgsl_queue_submit *submit)
+ }
+ 
+ static VkResult
+-kgsl_queue_submit(struct tu_queue *queue, void *_submit,
++kgsl_queue_submit_impl(struct tu_queue *queue, void *_submit,
+                   struct vk_sync_wait *waits, uint32_t wait_count,
+                   struct vk_sync_signal *signals, uint32_t signal_count,
+                   struct tu_u_trace_submission_data *u_trace_submission_data)
+@@ -1697,6 +1897,7 @@ kgsl_queue_submit(struct tu_queue *queue, void *_submit,
+       const int error = errno;
+       /* EPROTO - Device faulted since the last check. */
+       profiling_submitted = profiling_buffer && (ret == 0 || error == EPROTO);
++      if (ret && queue->re9_monitor) queue->re9_monitor->submit_errno.store(error);
+       if (ret) {
+          kgsl_syncobj_destroy(&wait_sync);
+          result = vk_device_set_lost(&queue->device->vk, "submit failed: %s\n", strerror(error));
+@@ -1736,6 +1937,7 @@ kgsl_queue_submit(struct tu_queue *queue, void *_submit,
+          if (ret) {
+             const int error = errno;
+             kgsl_syncobj_destroy(&wait_sync);
++            if (queue->re9_monitor) queue->re9_monitor->submit_errno.store(error);
+             result = vk_device_set_lost(&queue->device->vk, "bind submit failed: %s\n", strerror(error));
+             goto fail_submit;
+          }
+@@ -1780,6 +1982,10 @@ kgsl_queue_submit(struct tu_queue *queue, void *_submit,
+    kgsl_syncobj_destroy(&wait_sync);
+ 
+    p_atomic_set(&queue->fence, timestamp);
++   if (auto m=queue->re9_monitor) {
++      m->submitted.store(timestamp,std::memory_order_relaxed);
++      m->accepted.fetch_add(1,std::memory_order_release);
++   }
+ 
+    for (uint32_t i = 0; i < signal_count; i++) {
+       struct kgsl_syncobj *signal_sync =
+@@ -1859,6 +2065,8 @@ kgsl_device_check_status(struct tu_device *device)
+          if (status != VK_SUCCESS)
+             return vk_device_set_lost(&device->vk, "Failed to get GPU reset status");
+ 
++         if (value!=KGSL_CTX_STAT_NO_ERROR)
++            if (auto m=device->queues[i][q].re9_monitor) m->reset.store(value);
+          if (value != KGSL_CTX_STAT_NO_ERROR &&
+             value != KGSL_CTX_STAT_INNOCENT_CONTEXT_RESET_EXT) {
+             return vk_device_set_lost(&device->vk, "GPU faulted or hung");
+@@ -1869,6 +2077,27 @@ kgsl_device_check_status(struct tu_device *device)
+    return VK_SUCCESS;
+ }
+ 
++static VkResult
++kgsl_queue_submit(struct tu_queue *queue, void *submit, struct vk_sync_wait *waits,
++                  uint32_t wait_count, struct vk_sync_signal *signals,uint32_t signal_count,
++                  struct tu_u_trace_submission_data *trace)
++{
++   auto m=queue->re9_monitor;
++   if (m) {
++      m->entered.fetch_add(1);
++      m->active.store(true,std::memory_order_release);
++   }
++   const auto result=kgsl_queue_submit_impl(queue,submit,waits,wait_count,signals,signal_count,trace);
++   if (m) {
++      if (result!=VK_SUCCESS) {
++         m->last_error.store(result);
++         m->failures.fetch_add(1);
++      }
++      m->returned.fetch_add(1);
++   }
++   return result;
++}
++
+ static const struct tu_knl kgsl_knl_funcs = {
+       .name = "kgsl",
+ 
+diff --git a/src/freedreno/vulkan/tu_pipeline.cc b/src/freedreno/vulkan/tu_pipeline.cc
+index 5b5dbab8edc9b79f0269525a5cb7c7e849585856..0d4aa4c04a250a6d073b0edae9ce20de4b802af0 100644
+--- a/src/freedreno/vulkan/tu_pipeline.cc
++++ b/src/freedreno/vulkan/tu_pipeline.cc
+@@ -23,6 +23,11 @@
+ 
+ #include "common/freedreno_guardband.h"
+ #include "ir3/ir3_nir.h"
++#include <android/log.h>
++#include <atomic>
++#include "freedreno/isa/ir3-isa.h"
++#include "isa/isa.h"
++#include <android/log.h>
+ #include "tu_cmd_buffer.h"
+ #include "tu_cs.h"
+ #include "tu_device.h"
+@@ -5040,6 +5045,9 @@ tu_compute_pipeline_create(VkDevice device,
+          VK_PIPELINE_CREATION_FEEDBACK_APPLICATION_PIPELINE_CACHE_HIT_BIT;
+    }
+ 
++   uint64_t re9_original=0;
++   const bool re9_compiled=shader==nullptr;
++   const auto re9_audit=tu_re9_audit_input(stage_info,shader!=nullptr,&re9_original);
+    char *nir_initial_disasm = NULL;
+ 
+    if (!shader) {
+@@ -5057,6 +5065,57 @@ tu_compute_pipeline_create(VkDevice device,
+       nir_initial_disasm = executable_info ?
+          nir_shader_as_str(nir, pipeline->base.executables_mem_ctx) : NULL;
+ 
++      if (re9_audit && nir) {
++         unsigned atomics64=0, loads64=0, deref_atomic_load64=0;
++         nir_foreach_function_impl(impl,nir) {
++            nir_foreach_block(block,impl) {
++               nir_foreach_instr(instr,block) {
++                  if (instr->type!=nir_instr_type_intrinsic) continue;
++                  auto intr=nir_instr_as_intrinsic(instr);
++                  switch (intr->intrinsic) {
++                  case nir_intrinsic_load_deref:
++                     deref_atomic_load64+=intr->def.bit_size==64 && (nir_intrinsic_access(intr)&ACCESS_ATOMIC);
++                     break;
++                  case nir_intrinsic_load_ssbo: loads64+=intr->def.bit_size==64; break;
++                  case nir_intrinsic_ssbo_atomic:
++                  case nir_intrinsic_ssbo_atomic_swap:
++                  case nir_intrinsic_global_atomic:
++                  case nir_intrinsic_global_atomic_swap:
++                     atomics64+=intr->def.bit_size==64;
++                     break;
++                  default: break;
++                  }
++               }
++            }
++         }
++         __android_log_print(ANDROID_LOG_INFO,"RE9EXP20",
++            "nir original=%016llx ssbo_load64=%u atomic_rmw64=%u atomic_deref64=%u",
++            (unsigned long long)re9_original,loads64,atomics64,deref_atomic_load64);
++      }
++      if (re9_audit && nir) {
++         unsigned atomics64=0, loads64=0;
++         nir_foreach_function_impl(impl,nir) {
++            nir_foreach_block(block,impl) {
++               nir_foreach_instr(instr,block) {
++                  if (instr->type!=nir_instr_type_intrinsic) continue;
++                  auto intr=nir_instr_as_intrinsic(instr);
++                  switch (intr->intrinsic) {
++                  case nir_intrinsic_load_ssbo: loads64+=intr->def.bit_size==64; break;
++                  case nir_intrinsic_ssbo_atomic:
++                  case nir_intrinsic_ssbo_atomic_swap:
++                  case nir_intrinsic_global_atomic:
++                  case nir_intrinsic_global_atomic_swap:
++                     atomics64+=intr->def.bit_size==64;
++                     break;
++                  default: break;
++                  }
++               }
++            }
++         }
++         __android_log_print(ANDROID_LOG_INFO,"RE9EXP20",
++            "nir original=%016llx ssbo_load64=%u atomic_rmw64=%u",
++            (unsigned long long)re9_original,loads64,atomics64);
++      }
+       struct tu_shader_info info = {};
+       tu_lower_nir(dev, nir, &key, &ir3_key, &info);
+       result = tu_shader_create(dev, &shader, nir, &key, &info, &ir3_key,
+@@ -5099,6 +5158,37 @@ tu_compute_pipeline_create(VkDevice device,
+ 
+    tu_append_executable(&pipeline->base, v, nir_initial_disasm);
+ 
++   // This runs after variant creation or deserialization. v->ir is
++   // deliberately gone at this point. Decode only the resident binary.
++   if (re9_audit)
++      __android_log_print(ANDROID_LOG_INFO,"RE9EXP20",
++         "ir3-selected original=%016llx instrlen=%u compiled=%u",
++         (unsigned long long)re9_original,v->instrlen,re9_compiled);
++   if (re9_original==UINT64_C(0x9491a5106b7f9d48) && v->bin &&
++       v->info.sizedwords && v->info.sizedwords<=256 &&
++       v->info.sizedwords<=v->info.size/sizeof(uint32_t)) {
++      static std::atomic<unsigned> reports{0};
++      if (reports.fetch_add(1,std::memory_order_relaxed)<4) {
++         char *disassembly=nullptr;
++         size_t bytes=0;
++         FILE *stream=open_memstream(&disassembly,&bytes);
++         if (stream) {
++            struct isa_decode_options options={};
++            options.gpu_id=dev->compiler->gen*100;
++            options.show_errors=true;
++            options.branch_labels=true;
++            ir3_isa_disasm(v->bin,v->info.sizedwords*sizeof(uint32_t),stream,&options);
++            fclose(stream);
++            char *cursor=disassembly, *line;
++            unsigned lines=0;
++            while (cursor && (line=strsep(&cursor,"\n")) && lines<48) {
++               ++lines;
++               __android_log_print(ANDROID_LOG_INFO,"RE9IR3","suspect instruction=%s",line);
++            }
++            free(disassembly);
++         }
++      }
++   }
+    pipeline->instrlen = v->instrlen;
+ 
+    pipeline->base.shaders[MESA_SHADER_COMPUTE] = shader;
+diff --git a/src/freedreno/vulkan/tu_qsa_suspect_modes.h b/src/freedreno/vulkan/tu_qsa_suspect_modes.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..a37c5625f4f17f367aa86fcdd9d176a1ab539bf1
+--- /dev/null
++++ b/src/freedreno/vulkan/tu_qsa_suspect_modes.h
+@@ -0,0 +1,43 @@
++#pragma once
++#include <array>
++#include <cstddef>
++#include <cstdint>
++#include <vector>
++
++// Exact EXP16 capture. See the raw-ID def-use and validation in the EXP17 notes.
++enum Re9RepairMode : unsigned {
++    RE9_OFF=0, RE9_NONUNIFORM=1, RE9_ATOMIC=2, RE9_BOTH=3,
++};
++static bool repair_qsa_suspect(const uint32_t *words, size_t bytes,
++                              std::vector<uint32_t> &fixed, unsigned mode)
++{
++    if (!words || bytes != 24432 || mode==RE9_OFF || mode>RE9_BOTH) return false;
++    uint64_t hash=UINT64_C(0xcbf29ce484222325);
++    const auto data=reinterpret_cast<const uint8_t *>(words);
++    for (size_t i=0;i<bytes;i++) hash=(hash*UINT64_C(0x100000001b3))^data[i];
++    if (hash!=UINT64_C(0x9491a5106b7f9d48)) return false;
++
++    constexpr size_t capability=0x24/4, atomic=0x5d64/4;
++    constexpr std::array<uint32_t,7> instruction={0x600e3,26,1049,1048,63,50,0x10000};
++    constexpr std::array<uint32_t,22> ids={187,184,189,191,194,197,209,211,
++        214,217,344,346,388,390,650,664,676,684,800,818,820,823};
++    if (words[capability]!=0x20011 || words[capability+1]!=12) return false;
++    for (size_t i=0;i<instruction.size();i++)
++        if (words[atomic+i]!=instruction[i]) return false;
++    auto decoration=[](size_t i) {
++        return i<14 ? 0x5c8/4+3*i : 0x6b8/4+3*(i-14);
++    };
++    for (size_t i=0;i<ids.size();i++) {
++        size_t op=decoration(i);
++        if (words[op]!=0x30047 || words[op+1]!=ids[i] || words[op+2]!=21) return false;
++    }
++
++    fixed.assign(words,words+bytes/4);
++    if (mode&RE9_NONUNIFORM)
++        for (size_t i=0;i<ids.size();i++) fixed[decoration(i)+2]=5300; // NonUniform
++    if (mode&RE9_ATOMIC) {
++        fixed.erase(fixed.begin()+atomic,fixed.begin()+atomic+instruction.size());
++        fixed.erase(fixed.begin()+capability,fixed.begin()+capability+2);
++    }
++    return true;
++}
+diff --git a/src/freedreno/vulkan/tu_qsa_suspect_repair.h b/src/freedreno/vulkan/tu_qsa_suspect_repair.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..544060f0b8e5d0fc4caa762369ca1b96f4b46e7d
+--- /dev/null
++++ b/src/freedreno/vulkan/tu_qsa_suspect_repair.h
+@@ -0,0 +1,37 @@
++#pragma once
++#include <array>
++#include <cstddef>
++#include <cstdint>
++#include <vector>
++
++// Exact EXP16 capture. See the raw-ID def-use and validation in the EXP17 notes.
++static bool repair_qsa_suspect(const uint32_t *words, size_t bytes,
++                              std::vector<uint32_t> &fixed)
++{
++    if (!words || bytes != 24432) return false;
++    uint64_t hash=UINT64_C(0xcbf29ce484222325);
++    const auto data=reinterpret_cast<const uint8_t *>(words);
++    for (size_t i=0;i<bytes;i++) hash=(hash*UINT64_C(0x100000001b3))^data[i];
++    if (hash!=UINT64_C(0x9491a5106b7f9d48)) return false;
++
++    constexpr size_t capability=0x24/4, atomic=0x5d64/4;
++    constexpr std::array<uint32_t,7> instruction={0x600e3,26,1049,1048,63,50,0x10000};
++    constexpr std::array<uint32_t,22> ids={187,184,189,191,194,197,209,211,
++        214,217,344,346,388,390,650,664,676,684,800,818,820,823};
++    if (words[capability]!=0x20011 || words[capability+1]!=12) return false;
++    for (size_t i=0;i<instruction.size();i++)
++        if (words[atomic+i]!=instruction[i]) return false;
++    auto decoration=[](size_t i) {
++        return i<14 ? 0x5c8/4+3*i : 0x6b8/4+3*(i-14);
++    };
++    for (size_t i=0;i<ids.size();i++) {
++        size_t op=decoration(i);
++        if (words[op]!=0x30047 || words[op+1]!=ids[i] || words[op+2]!=21) return false;
++    }
++
++    fixed.assign(words,words+bytes/4);
++    for (size_t i=0;i<ids.size();i++) fixed[decoration(i)+2]=5300; // NonUniform
++    fixed.erase(fixed.begin()+atomic,fixed.begin()+atomic+instruction.size());
++    fixed.erase(fixed.begin()+capability,fixed.begin()+capability+2);
++    return true;
++}
+diff --git a/src/freedreno/vulkan/tu_qsa_visibility_repair.h b/src/freedreno/vulkan/tu_qsa_visibility_repair.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..c0e8d45d425060f95f2d123f6d4e6d5e7fc6d0fa
+--- /dev/null
++++ b/src/freedreno/vulkan/tu_qsa_visibility_repair.h
+@@ -0,0 +1,29 @@
++#pragma once
++#include <cstddef>
++#include <cstdint>
++#include <vector>
++
++// This is the exact EXP14 module. Its relaxed, unused AtomicLoad has no
++// observable result. Removing it does not recreate the lost UMax contribution.
++static bool repair_qsa_visibility(const uint32_t *words, size_t bytes,
++                                  std::vector<uint32_t> &fixed)
++{
++    if (!words || bytes != 15672) return false;
++    uint64_t hash=UINT64_C(0xcbf29ce484222325);
++    auto data=reinterpret_cast<const uint8_t *>(words);
++    for (size_t i=0;i<bytes;i++) hash=(hash*UINT64_C(0x100000001b3))^data[i];
++    if (hash!=UINT64_C(0xa364b03f109a0ac2)) return false;
++    constexpr size_t cap=0x24/4, load=0x3b0c/4;
++    if (words[cap]!=0x20011 || words[cap+1]!=12 ||
++        words[load]!=0x600e3 || words[load+2]!=657 || words[load+5]!=50 ||
++        words[load+6]!=0x10000) return false;
++    for (size_t i=0;i<14;i++) {
++        size_t op=0x574/4+3*i;
++        if (words[op]!=0x30047 || words[op+2]!=21) return false;
++    }
++    fixed.assign(words,words+bytes/4);
++    for (size_t i=0;i<14;i++) fixed[0x574/4+3*i+2]=5300; // NonUniform
++    fixed.erase(fixed.begin()+load,fixed.begin()+load+7);
++    fixed.erase(fixed.begin()+cap,fixed.begin()+cap+2);
++    return true;
++}
+diff --git a/src/freedreno/vulkan/tu_queue.cc b/src/freedreno/vulkan/tu_queue.cc
+index 225ef8b8fe192d008154265bb7575f2d9e692db7..7bb93e0f2c079e2fe045e167533c21e5d17af389 100644
+--- a/src/freedreno/vulkan/tu_queue.cc
++++ b/src/freedreno/vulkan/tu_queue.cc
+@@ -438,6 +438,8 @@ queue_submit(struct vk_queue *_queue, struct vk_queue_submit *vk_submit)
+ 
+    pthread_mutex_lock(&device->submit_mutex);
+ 
++   tu_re9_readback_submit(queue,vk_submit,false);
++
+    struct tu_cmd_buffer **cmd_buffers =
+       reinterpret_cast<struct tu_cmd_buffer **>(vk_submit->command_buffers);
+    uint32_t cmdbuf_count = vk_submit->command_buffer_count;
+@@ -571,6 +573,8 @@ queue_submit(struct vk_queue *_queue, struct vk_queue_submit *vk_submit)
+       goto out;
+    }
+ 
++   tu_re9_readback_submit(queue,vk_submit,true);
++
+    tu_debug_bos_print_stats(device);
+ 
+    if (u_trace_submission_data) {
+diff --git a/src/freedreno/vulkan/tu_queue.h b/src/freedreno/vulkan/tu_queue.h
+index 48f2ea9821e4d020af320186ece0cf087cf35ea1..3f04e50b8b6ea772a719c99a440021454094e688 100644
+--- a/src/freedreno/vulkan/tu_queue.h
++++ b/src/freedreno/vulkan/tu_queue.h
+@@ -18,6 +18,8 @@ enum tu_queue_type
+    TU_QUEUE_SPARSE,
+ };
+ 
++struct re9_kgsl_monitor;
++
+ struct tu_queue
+ {
+    struct vk_queue vk;
+@@ -34,6 +36,7 @@ struct tu_queue
+    uint64_t sparse_timepoint, gfx_timepoint;
+ 
+    unsigned render_pass_idx;
++   struct re9_kgsl_monitor *re9_monitor;
+ 
+    int fence;           /* timestamp/fence of the last queue submission */
+ };
+diff --git a/src/freedreno/vulkan/tu_re9_targets.h b/src/freedreno/vulkan/tu_re9_targets.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..fbe31ac09055e7bee853778408e5b60bc5deb761
+--- /dev/null
++++ b/src/freedreno/vulkan/tu_re9_targets.h
+@@ -0,0 +1,9 @@
++/* FNV-1 hashes of SPIR-V bytes from the RE9 capture, with DXIL labels. */
++static constexpr Target targets[] = {
++    {0xe7842279293a57ffull, "07e43d096e42a457", 2, 0},
++    {0x67b48b82b2bcc979ull, "0ba12036091e60e2", 2, 0},
++    {0x4bc56a3efd2fc7d5ull, "1cdc3417fdb87b17", 2, 0},
++    {0xe1be824f47e6992bull, "a6abd6924b9550dc", 0, 11},
++    {0x1d9481c7c437d213ull, "2c1fe6d795f9b713", 1, 0},
++    {0x04dce0f9437dabcaull, "5b63eed4b85f7673", 1, 0},
++};
+diff --git a/src/freedreno/vulkan/tu_re9_visibility.cc b/src/freedreno/vulkan/tu_re9_visibility.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..a84f1a06b3e8f9facf2df1ce986e4684cfd885ba
+--- /dev/null
++++ b/src/freedreno/vulkan/tu_re9_visibility.cc
+@@ -0,0 +1,1735 @@
++#include "tu_qsa_suspect_modes.h"
++#include "vk_shader_module.h"
++#include "tu_qsa_visibility_repair.h"
++#include <cstdlib>
++#ifdef __ANDROID__
++#include <sys/system_properties.h>
++#endif
++#include "tu_queue.h"
++#include "compiler/spirv/spirv.h"
++#include <vector>
++#include "tu_device.h"
++#include "tu_buffer.h"
++#include "tu_cmd_buffer.h"
++#include "freedreno_dev_info.h"
++#include "tu_descriptor_set.h"
++#include "vk_command_buffer.h"
++#include "vk_queue.h"
++#include <algorithm>
++#include <array>
++#include <atomic>
++#include <cinttypes>
++#include <cstdarg>
++#include <cstdio>
++#include <cstring>
++#include <mutex>
++#include <unordered_map>
++#include <sys/uio.h>
++#include <unistd.h>
++#ifdef __ANDROID__
++#include <android/log.h>
++#endif
++
++static constexpr size_t limit = 16384;
++static std::atomic<unsigned> lines{0};
++static std::mutex mutex;
++
++static void log(const char *fmt, ...)
++{
++    unsigned seq = lines.fetch_add(1, std::memory_order_relaxed);
++    if (seq > 2048) return;
++    char body[740], line[800];
++    va_list args;
++    va_start(args, fmt);
++    vsnprintf(body, sizeof(body), fmt, args);
++    va_end(args);
++    snprintf(line, sizeof(line), "seq=%u %s", seq, seq == 2048 ? "output limit reached" : body);
++#ifdef __ANDROID__
++    __android_log_write(ANDROID_LOG_INFO, "RE9EXP20", line);
++#else
++    fprintf(stderr, "RE9EXP20 %s\n", line);
++#endif
++}
++
++template<class H> static uint64_t key(H h) { return (uint64_t)(uintptr_t)h; }
++template<class H> static void *dispatch(H h) { return h ? *reinterpret_cast<void **>(h) : nullptr; }
++template<class M, class K, class V> static void save(M &map, K k, V v)
++{
++    auto i = map.find(k);
++    if (i != map.end()) i->second = v;
++    else if (map.size() < limit) map.emplace(k, v);
++}
++static std::unordered_map<vk_device *, vk_device_dispatch_table> originals;
++
++static vk_device *trace_device(VkDevice h) { return vk_device_from_handle(h); }
++static vk_device *trace_device(VkCommandBuffer h) { return vk_command_buffer_from_handle(h)->base.device; }
++static vk_device *trace_device(VkQueue h) { return vk_queue_from_handle(h)->base.device; }
++
++static void release_snapshots(tu_device *device);
++
++VKAPI_ATTR static void VKAPI_CALL trace_destroy(VkDevice h, const VkAllocationCallbacks *allocator)
++{
++    PFN_vkDestroyDevice destroy;
++    {
++        std::lock_guard<std::mutex> guard(mutex);
++        auto i = originals.find(trace_device(h));
++        destroy = i->second.DestroyDevice;
++        trace_device(h)->dispatch_table = i->second;
++        release_snapshots(tu_device_from_handle(h));
++        originals.erase(i);
++    }
++    destroy(h,allocator);
++}
++
++#define NATIVE(name, h) ([&] { \
++    std::lock_guard<std::mutex> guard(mutex); \
++    return originals.at(trace_device(h)).name; \
++}())
++
++struct Target { uint64_t hash; const char *dxil; unsigned word, bias; };
++#include "tu_re9_targets.h"
++static uint64_t hash(const void *bytes, size_t size)
++{
++    uint64_t h = 0xcbf29ce484222325ull;
++    auto p = static_cast<const uint8_t *>(bytes);
++    for (size_t i = 0; i < size; i++) h = (h * 0x100000001b3ull) ^ p[i];
++    return h;
++}
++struct Index {
++    int word = -2; // -2 unknown, -1 constant, otherwise a push-constant dword.
++    uint32_t bias = 0;
++};
++
++struct WriterIndices {
++    std::array<Index, 8> slots{};
++    unsigned count = 0;
++};
++
++static WriterIndices inspect_writers(const VkShaderModuleCreateInfo *info)
++{
++    struct Node {
++        Index index;
++        uint32_t set = UINT32_MAX, binding = UINT32_MAX;
++        uint8_t pointer = 0; // 1: root constants, 2: descriptor array, 3: element
++    };
++    WriterIndices result;
++    const auto words = info->codeSize / 4;
++    if (words < 5 || info->pCode[0] != SpvMagicNumber ||
++        info->pCode[3] == 0 || info->pCode[3] > 65536)
++        return result;
++    std::vector<Node> ids(info->pCode[3]);
++    Node invalid;
++    auto id = [&](uint32_t n) -> Node & { return n < ids.size() ? ids[n] : invalid; };
++    auto visit = [&](auto fn) {
++        for (size_t offset=5; offset<words;) {
++            const uint32_t *w=info->pCode+offset;
++            size_t n=w[0] >> 16;
++            if (!n || n>words-offset) break;
++            fn(SpvOp(w[0]&0xffff),w,n);
++            offset+=n;
++        }
++    };
++    visit([&](SpvOp op,const uint32_t *w,size_t n) {
++        if (op != SpvOpDecorate || n<4) return;
++        if (w[2]==SpvDecorationDescriptorSet) id(w[1]).set=w[3];
++        if (w[2]==SpvDecorationBinding) id(w[1]).binding=w[3];
++    });
++    visit([&](SpvOp op,const uint32_t *w,size_t n) {
++        if (op==SpvOpVariable && n>=4) {
++            auto &out=id(w[2]);
++            if (w[3]==SpvStorageClassPushConstant) out.pointer=1;
++            if (out.set==2 && out.binding==0 &&
++                (w[3]==SpvStorageClassStorageBuffer || w[3]==SpvStorageClassUniform))
++                out.pointer=2;
++        } else if (op==SpvOpConstant && n==4) {
++            id(w[2]).index={-1,w[3]};
++        } else if ((op==SpvOpAccessChain || op==SpvOpInBoundsAccessChain ||
++                    op==SpvOpPtrAccessChain || op==SpvOpInBoundsPtrAccessChain) && n>=5) {
++            auto base=id(w[3]);
++            if (base.pointer==2) {
++                base.pointer=3;
++                base.index=id(w[4]).index;
++            } else if (base.pointer==1) {
++                auto at=id(w[4]).index;
++                base.index=(n==5 && at.word==-1 && at.bias<32) ?
++                    Index{int(at.bias),0} : Index{};
++            }
++            id(w[2])=base;
++        } else if ((op==SpvOpLoad || op==SpvOpCopyObject || op==SpvOpBitcast ||
++                    op==SpvOpUConvert || op==SpvOpSConvert) && n>=4) {
++            auto in=id(w[3]);
++            if (op==SpvOpLoad && in.pointer!=1) in={};
++            id(w[2])=in;
++        } else if (op==SpvOpIAdd && n>=5) {
++            auto a=id(w[3]).index, b=id(w[4]).index;
++            if (a.word==-1) std::swap(a,b);
++            if (a.word>=-1 && b.word==-1) id(w[2]).index={a.word,a.bias+b.bias};
++        }
++
++        uint32_t destination=0;
++        if ((op==SpvOpStore || op==SpvOpCopyMemory || op==SpvOpCopyMemorySized ||
++             op==SpvOpAtomicStore || op==SpvOpAtomicFlagClear) && n>=3)
++            destination=w[1];
++        if ((op>=SpvOpAtomicExchange && op<=SpvOpAtomicXor) && n>=4)
++            destination=w[3];
++        const auto &ptr=id(destination);
++        if (!destination || ptr.pointer!=3 || ptr.index.word < -1) return;
++        for (unsigned i=0; i<result.count; ++i)
++            if (result.slots[i].word==ptr.index.word && result.slots[i].bias==ptr.index.bias) return;
++        if (result.count<result.slots.size()) result.slots[result.count++]=ptr.index;
++    });
++    return result;
++}
++
++struct WriterModule {
++    Target target;
++    WriterIndices indices;
++};
++static std::unordered_map<uint64_t, WriterModule> writer_modules;
++
++struct ProducerInfo {
++    const char *dxil{};
++    bool physical_write{}, atomic64{}, cas32{};
++    bool emitted{};
++};
++static std::unordered_map<uint64_t,ProducerInfo> producers;
++static unsigned producer_lines;
++
++static ProducerInfo producer_info(const VkShaderModuleCreateInfo *info)
++{
++    ProducerInfo out;
++    const size_t count=info->codeSize/4;
++    if (count<5 || info->pCode[0]!=SpvMagicNumber || !info->pCode[3] || info->pCode[3]>65536)
++        return out;
++    struct Type { bool physical{}, int64{}; unsigned pointee{}; };
++    std::vector<Type> types(info->pCode[3]);
++    std::vector<unsigned> value_type(types.size());
++    auto valid=[&](uint32_t id){return id<types.size();};
++    for (size_t i=5;i<count;) {
++        const auto *w=info->pCode+i;
++        const size_t n=w[0]>>16;
++        if (!n || n>count-i) break;
++        i+=n;
++        const auto op=SpvOp(w[0]&0xffff);
++        if (op==SpvOpString && n>=3) {
++            const char *label=reinterpret_cast<const char *>(w+2);
++            const size_t bytes=(n-2)*4;
++            if (bytes>=22 && !memcmp(label+16,".dxil",6))
++                for (unsigned j=0;j<4;j++)
++                    if (!memcmp(label,targets[j].dxil,16)) out.dxil=targets[j].dxil;
++        }
++        if (op==SpvOpTypeInt && n==4 && valid(w[1])) types[w[1]].int64=w[2]==64;
++        if (op==SpvOpTypePointer && n==4 && valid(w[1]))
++            types[w[1]]={w[2]==SpvStorageClassPhysicalStorageBuffer,false,w[3]};
++        if (n>=3 && valid(w[1]) && valid(w[2])) {
++            switch (op) {
++            case SpvOpVariable:
++            case SpvOpLoad:
++            case SpvOpConvertUToPtr:
++            case SpvOpAccessChain:
++            case SpvOpInBoundsAccessChain:
++            case SpvOpPtrAccessChain:
++            case SpvOpInBoundsPtrAccessChain:
++            case SpvOpFunctionParameter:
++            case SpvOpCopyObject:
++            case SpvOpBitcast:
++            case SpvOpPhi:
++            case SpvOpSelect:
++                value_type[w[2]]=w[1];
++                break;
++            default:
++                break;
++            }
++        }
++        uint32_t destination=0;
++        bool atomic=false;
++        if ((op==SpvOpStore || op==SpvOpCopyMemory || op==SpvOpCopyMemorySized ||
++             op==SpvOpAtomicStore) && n>=3) {
++            destination=w[1];
++            atomic=op==SpvOpAtomicStore;
++        } else if (op>=SpvOpAtomicExchange && op<=SpvOpAtomicXor && n>=4) {
++            destination=w[3];
++            atomic=true;
++        }
++        if (op==SpvOpAtomicLoad && n>=6 && valid(w[1]))
++            out.atomic64|=types[w[1]].int64;
++        if (destination && valid(destination)) {
++            const auto &ptr=types[value_type[destination]];
++            out.physical_write|=ptr.physical;
++            const bool int64=(valid(ptr.pointee) && types[ptr.pointee].int64) ||
++                             (atomic && op!=SpvOpAtomicStore && valid(w[1]) && types[w[1]].int64);
++            out.atomic64|=atomic && int64;
++            out.cas32|=atomic && !int64 && op==SpvOpAtomicCompareExchange;
++        }
++    }
++    return out;
++}
++
++// Only the observed transformed producer (or its DXIL label), at most two
++// bodies. Chunked hex keeps each Android log record below logcat's limit.
++static constexpr uint64_t suspect_shader=UINT64_C(0x9491a5106b7f9d48);
++static void dump_visibility_producer(const VkShaderModuleCreateInfo *info,uint64_t h,
++                                     const char *dxil,const WriterIndices &indices)
++{
++    constexpr uint64_t observed=0xa364b03f109a0ac2ull;
++    if (h!=suspect_shader && h!=observed && (!dxil || strcmp(dxil,"07e43d096e42a457"))) return;
++    static std::array<uint64_t,2> dumped{};
++    const unsigned slot=h==suspect_shader ? 1 : 0;
++    if (dumped[slot]) return;
++    dumped[slot]=h;
++    constexpr size_t limit=96*1024, chunk=384;
++    if (info->codeSize>limit) {
++        __android_log_print(ANDROID_LOG_INFO,"RE9SPV","producer too-large hash=%016" PRIx64 " size=%zu",h,info->codeSize);
++        return;
++    }
++    __android_log_print(ANDROID_LOG_INFO,"RE9SPV","producer hash=%016" PRIx64 " size=%zu slots=%u",h,info->codeSize,indices.count);
++    for (unsigned i=0;i<indices.count;i++)
++        __android_log_print(ANDROID_LOG_INFO,"RE9SPV","write-slot hash=%016" PRIx64 " word=%d bias=%u",
++                            h,indices.slots[i].word,indices.slots[i].bias);
++    static constexpr char hex[]="0123456789abcdef";
++    const auto data=reinterpret_cast<const uint8_t *>(info->pCode);
++    for (size_t off=0;off<info->codeSize;off+=chunk) {
++        char line[chunk*2+1];
++        const size_t n=std::min(chunk,info->codeSize-off);
++        for (size_t i=0;i<n;i++) {
++            line[2*i]=hex[data[off+i]>>4];
++            line[2*i+1]=hex[data[off+i]&15];
++        }
++        line[2*n]=0;
++        __android_log_print(ANDROID_LOG_INFO,"RE9SPV","chunk %016" PRIx64 " %zu %s",h,off,line);
++    }
++}
++
++static const Target *target(const VkShaderModuleCreateInfo *info)
++{
++    if (!info || !info->pCode) return nullptr;
++    auto h = hash(info->pCode, info->codeSize);
++    for (const auto &t : targets) if (h == t.hash) return &t;
++    auto previous=writer_modules.find(h);
++    if (previous!=writer_modules.end()) return &previous->second.target;
++    if (writer_modules.size()>=4096) return nullptr;
++    auto indices=inspect_writers(info);
++    auto meta=producer_info(info);
++    dump_visibility_producer(info,h,meta.dxil,indices);
++    if (h!=suspect_shader && !indices.count && !meta.dxil && !meta.physical_write && !meta.atomic64) return nullptr;
++    if (meta.dxil || meta.physical_write || meta.atomic64)
++        producers.emplace(h,meta);
++    auto entry=writer_modules.emplace(h,WriterModule{{h,"writer",0,0},indices});
++    return &entry.first->second.target;
++}
++// Diagnostic copies and shader inspection are opt-in in the gameplay build.
++static bool re9_gameplay_trace_enabled()
++{
++    static const bool enabled=[] {
++#ifdef __ANDROID__
++        char value[PROP_VALUE_MAX]{};
++        __system_property_get("debug.re9vis.trace",value);
++        return !strcmp(value,"1");
++#else
++        return false;
++#endif
++    }();
++    return enabled;
++}
++
++struct Buffer { uint64_t size, address, memory, offset; };
++struct Map { const void *ptr; uint64_t offset, size; };
++struct View { uint64_t buffer, offset, size, address; };
++struct Bytes { std::array<uint8_t, 256> data; size_t size; View view; bool ambiguous; };
++struct Region {
++    uint64_t memory{}, buffer{}, offset{}, size{}, address{}, allocation{};
++};
++
++struct ContractEvent {
++    Region source{}, destination{};
++    uint64_t order{}, shader{}, src_stages{}, dst_stages{}, src_access{}, dst_access{};
++    const char *op{};
++    bool rendering{};
++};
++
++struct Command {
++    std::vector<uint64_t> contract;
++    uint64_t contract_generation{};
++    bool contract_overflow{};
++    uint64_t graphics{}, compute{}, graphics_set{}, compute_set{};
++    uint64_t descriptor_addresses[8]{}, graphics_db{}, compute_db{};
++    uint32_t graphics_words[32]{}, compute_words[32]{};
++    uint32_t graphics_mask{}, compute_mask{};
++    uint32_t graphics_stride{}, compute_stride{};
++    unsigned first_event{};
++    uint64_t heap_address{}, heap_size{};
++    bool matched{};
++    unsigned snapshot{}, indirect_snapshot{};
++    uint64_t suspect_first{}, suspect_last{};
++    uint32_t suspect_calls{};
++    uint64_t global_src_stages{},global_dst_stages{},global_src_access{},global_dst_access{};
++    uint32_t global_count{};
++    uint64_t first_global{},last_global{};
++};
++struct ViewKey {
++    uint64_t set; uint32_t element;
++    bool operator==(const ViewKey &other) const { return set == other.set && element == other.element; }
++};
++struct ViewHash { size_t operator()(const ViewKey &k) const { return k.set ^ (uint64_t(k.element) << 32); } };
++struct Event { unsigned serial; const char *op; uint64_t cmd, a, b, x, y, size,src_stages,dst_stages,src_access,dst_access; };
++static std::unordered_map<uint64_t, const Target *> shaders, pipelines;
++static std::unordered_map<uint64_t, Buffer> buffers;
++static std::unordered_map<uint64_t, Map> maps;
++static std::unordered_map<uint64_t, uint64_t> memory_sizes;
++static std::unordered_map<ViewKey, View, ViewHash> views;
++static std::unordered_map<uint64_t, Bytes> descriptors;
++static std::unordered_map<uint64_t, Command> commands;
++
++static unsigned history_serial;
++static uint64_t trace_order;
++
++static void emit(const Event &e)
++{
++    log("event=%s record=%u cmd=%" PRIx64 " a=%" PRIx64 " b=%" PRIx64
++        " x=%" PRIx64 " y=%" PRIx64 " size=%" PRIu64,
++        e.op, e.serial, e.cmd, e.a, e.b, e.x, e.y, e.size);
++}
++static void record_region_event(Event e);
++static void event(const char *op,uint64_t cmd,uint64_t a,uint64_t b,uint64_t x,uint64_t y,uint64_t size,
++                  uint64_t src_stages=0,uint64_t dst_stages=0,uint64_t src_access=0,uint64_t dst_access=0)
++{
++    Event e{++history_serial,op,cmd,a,b,x,y,size,src_stages,dst_stages,src_access,dst_access};
++    record_region_event(e);
++}
++static uint64_t buffer_at(uint64_t address)
++{
++    uint64_t match = 0;
++    for (auto &[id, b] : buffers)
++        if (b.address && address >= b.address && address - b.address < b.size) {
++            if (match) return 0; // Aliases are ambiguous.
++            match = id;
++        }
++    return match;
++}
++static bool sample(uint64_t buffer, uint64_t address, void *out, size_t size)
++{
++    auto b = buffers.find(buffer);
++    if (b == buffers.end()) return false;
++    if (address < b->second.address || address - b->second.address >= b->second.size) return false;
++    auto m = maps.find(b->second.memory);
++    auto offset = address - b->second.address;
++    if (m == maps.end() || size > b->second.size - offset ||
++        offset > UINT64_MAX - b->second.offset) return false;
++    offset += b->second.offset;
++    if (offset < m->second.offset) return false;
++    offset -= m->second.offset;
++    if (offset > m->second.size || size > m->second.size - offset) return false;
++    memcpy(out, static_cast<const uint8_t *>(m->second.ptr) + offset, size);
++    return true;
++}
++
++// FD7xx uses the A6XX_TEX_MEMOBJ buffer layout. Decode only a candidate
++// address/range, then require Turnip to reproduce the entire descriptor.
++static bool decode_a7xx_ssbo(VkCommandBuffer cb, const uint8_t *bytes,
++                              size_t stride, View *view)
++{
++    auto cmd=tu_cmd_buffer_from_handle(cb);
++    auto device=cmd->device;
++    auto pdev=device->physical_device;
++    if (fd_dev_gen(&pdev->dev_id)!=7 || !originals.at(&device->vk).GetDescriptorEXT)
++        return false;
++    const auto &props=pdev->info->props;
++    const bool emulate=pdev->compiler_options.enable_ssbo_emulation;
++    const unsigned count=1+(props.storage_16bit && !props.has_isam_v)+props.storage_8bit;
++    const unsigned size=64*count;
++    if (stride < size) return false;
++
++    // Use the byte descriptor when available, otherwise use the first format.
++    uint32_t desc[16];
++    const unsigned element=props.storage_8bit ? 1 : props.storage_16bit ? 2 : 4;
++    memcpy(desc,bytes+(props.storage_8bit ? size-64 : 0),sizeof(desc));
++    uint64_t address = (uint64_t(desc[5]) << 32) | desc[4];
++    address += ((desc[2] >> 16) & 63u) * element;
++    uint64_t range = uint64_t(desc[1] & 0x3fffffffu)*element;
++    if (emulate) {
++        address=(uint64_t(desc[12]) << 32) | desc[11];
++        range=((uint64_t(desc[8] & 0x1ffffu) << 26) | (desc[7] & 0x7ffffffu)) >> 6;
++    }
++    auto buffer=buffer_at(address);
++    if (!buffer) return false;
++    const auto &resource=buffers.at(buffer);
++    if (!range || range > resource.size-(address-resource.address)) return false;
++
++    VkDescriptorAddressInfoEXT location{};
++    location.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_ADDRESS_INFO_EXT;
++    location.address=address;
++    location.range=range;
++    VkDescriptorGetInfoEXT info{};
++    info.sType=VK_STRUCTURE_TYPE_DESCRIPTOR_GET_INFO_EXT;
++    info.type=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
++    info.data.pStorageBuffer=&location;
++    uint32_t expected[48]{};
++    originals.at(&device->vk).GetDescriptorEXT(tu_device_to_handle(device),&info,size,expected);
++    if (memcmp(expected,bytes,size)) return false;
++    *view={0,0,range,address};
++    return true;
++}
++
++static std::array<Region,32> regions;
++static unsigned region_count;
++static std::unordered_map<uint64_t,uint64_t> allocation_ids;
++static uint64_t allocation_serial;
++
++static Region region_of(View v)
++{
++    auto buffer = v.buffer ? v.buffer : buffer_at(v.address);
++    auto found=buffers.find(buffer);
++    if (found==buffers.end()) return {};
++    const auto &b=found->second;
++    if (!v.buffer) v.offset=v.address-b.address;
++    if (v.offset>=b.size || b.offset>UINT64_MAX-v.offset) return {};
++    uint64_t size=v.size==VK_WHOLE_SIZE ? b.size-v.offset : v.size;
++    if (!size || size>b.size-v.offset) return {};
++    auto allocation=allocation_ids.find(b.memory);
++    if (allocation==allocation_ids.end()) return {};
++    return {b.memory,buffer,b.offset+v.offset,size,b.address ? b.address+v.offset : 0,allocation->second};
++}
++
++static bool overlap(const Region &a,const Region &b)
++{
++    if (!a.memory || a.allocation!=b.allocation || !a.size || !b.size) return false;
++    return a.offset<=b.offset ? b.offset-a.offset<a.size : a.offset-b.offset<b.size;
++}
++
++static bool observed(const Region &r)
++{
++    for (unsigned i=0;i<region_count;i++) if (overlap(regions[i],r)) return true;
++    return false;
++}
++
++// Diagnostic only. Native commands and return codes are unchanged.
++static bool contract_enabled()
++{
++    static const bool enabled=[] {
++        char value[PROP_VALUE_MAX]{};
++        __system_property_get("debug.re9vis.contract",value);
++        return !strcmp(value,"1");
++    }();
++    return enabled;
++}
++
++static uint64_t contract_generation, contract_submission;
++static unsigned contract_lines, contract_barriers;
++static uint64_t contract_serial;
++struct ContractRecord { uint64_t serial; ContractEvent event; };
++static std::array<ContractRecord,32768> contract_ring;
++
++static void contract_add(Command &cmd, ContractEvent e)
++{
++    if (!contract_enabled()) return;
++    if (cmd.contract.size()>=256) {
++        cmd.contract_overflow=true;
++        return;
++    }
++    ++contract_serial;
++    contract_ring[contract_serial%contract_ring.size()]={contract_serial,e};
++    cmd.contract.push_back(contract_serial);
++}
++
++static void contract_submit(const Command &cmd, uint64_t cb, uint32_t queue,
++                            uint32_t timestamp, uint64_t submission, uint32_t index)
++{
++    if (!contract_enabled() || contract_lines>=768) return;
++    const bool truncated=cmd.contract_overflow || (!cmd.contract.empty() &&
++        contract_serial-cmd.contract.front()>=contract_ring.size());
++    for (const auto serial:cmd.contract) {
++        const auto &entry=contract_ring[serial%contract_ring.size()];
++        if (entry.serial!=serial) continue;
++        const auto &e=entry.event;
++        if (contract_lines>=768) break;
++        const bool match=e.shader==targets[4].hash || e.shader==targets[5].hash ||
++            e.shader==UINT64_C(0xa364b03f109a0ac2) || e.shader==suspect_shader ||
++            observed(e.source) || observed(e.destination) ||
++            (cmd.matched && !strcmp(e.op,"global"));
++        if (!match) continue;
++        if (!strcmp(e.op,"global") || !strcmp(e.op,"buffer-barrier")) {
++            if (contract_barriers>=160) continue;
++            ++contract_barriers;
++        }
++        ++contract_lines;
++        __android_log_print(ANDROID_LOG_INFO,"RE9CONTRACT",
++            "queue=%u ts=%u submit=%" PRIu64 " cb=%" PRIx64 " gen=%" PRIu64
++            " index=%u order=%" PRIu64 " op=%s spv=%016" PRIx64
++            " src=%" PRIu64 ":%" PRIu64 ":%" PRIu64 " dst=%" PRIu64 ":%" PRIu64 ":%" PRIu64
++            " stages=%" PRIx64 "/%" PRIx64 " access=%" PRIx64 "/%" PRIx64 " rendering=%u overflow=%u",
++            queue,timestamp,submission,cb,cmd.contract_generation,index,e.order,e.op,e.shader,
++            e.source.allocation,e.source.offset,e.source.size,
++            e.destination.allocation,e.destination.offset,e.destination.size,
++            e.src_stages,e.dst_stages,e.src_access,e.dst_access,e.rendering,truncated);
++        if (contract_lines==768)
++            __android_log_print(ANDROID_LOG_INFO,"RE9CONTRACT","budget-exhausted");
++    }
++}
++
++struct Writer {
++    Region region;
++    uint64_t shader,cmd,pipeline,serial,order;
++    uint32_t slot;
++    const char *op;
++};
++static std::array<Writer,4096> previous_writers;
++static uint64_t writer_serial;
++static unsigned writer_logs, transfer_logs, barrier_logs, reader_logs, sync_logs;
++static std::unordered_map<ViewKey,unsigned,ViewHash> writer_repetitions;
++
++static void report_writer(const Writer &w)
++{
++    if (writer_logs>=480) return;
++    auto k=ViewKey{w.shader,uint32_t(w.region.allocation)};
++    auto repetition=writer_repetitions.find(k);
++    if (repetition==writer_repetitions.end()) repetition=writer_repetitions.emplace(k,0).first;
++    if (repetition->second>=8) return;
++    ++repetition->second;
++    ++writer_logs;
++    log("writer-candidate spv=%" PRIx64 " cmd=%" PRIx64 " pipeline=%" PRIx64
++        " op=%s slot=%u memory=%" PRIx64 " offset=%" PRIu64 " size=%" PRIu64
++        " address=%" PRIx64 " order=%" PRIu64,
++        w.shader,w.cmd,w.pipeline,w.op,w.slot,w.region.memory,w.region.offset,w.region.size,
++        w.region.address,w.order);
++}
++
++static Region event_region(const Event &e, bool destination)
++{
++    if (!strcmp(e.op,"copy"))
++        return region_of({destination ? e.b : e.a,destination ? e.y : e.x,e.size,0});
++    if (destination) return {};
++    if (!strcmp(e.op,"fill-address"))
++        return region_of({0,0,e.size,e.x});
++    if (!strcmp(e.op,"fill") || !strcmp(e.op,"update"))
++        return region_of({e.a,e.x,e.size,0});
++    if (!strcmp(e.op,"buffer-barrier"))
++        return region_of({e.a,e.x,e.size,0});
++    return {};
++}
++
++struct RegionEvent { Event event; Region source,destination; uint64_t order; };
++static std::array<RegionEvent,32768> history;
++
++static void report_event(const RegionEvent &record,const Region *new_region)
++{
++    const auto &e=record.event;
++    const bool barrier=!strcmp(e.op,"buffer-barrier");
++    auto &budget=barrier ? barrier_logs : transfer_logs;
++    if (budget>=(barrier ? 64u : 280u)) return;
++    const Region &a=record.source, &b=record.destination;
++    if (new_region ? !overlap(*new_region,a) && !overlap(*new_region,b) :
++                     !observed(a) && !observed(b)) return;
++    ++budget;
++    log("range-event order=%" PRIu64 " record=%u src=%" PRIx64 ":%" PRIu64
++        " dst=%" PRIx64 ":%" PRIu64,record.order,e.serial,a.memory,a.offset,b.memory,b.offset);
++    emit(e);
++    if (e.src_access || e.dst_access)
++        log("buffer-sync record=%u stages=%" PRIx64 "/%" PRIx64 " access=%" PRIx64 "/%" PRIx64,
++            e.serial,e.src_stages,e.dst_stages,e.src_access,e.dst_access);
++}
++
++static void record_region_event(Event e)
++{
++    RegionEvent record{e,event_region(e,false),event_region(e,true),++trace_order};
++    history[e.serial%history.size()]=record;
++    report_event(record,nullptr);
++    if (contract_enabled()) {
++        auto cmd=commands.find(e.cmd);
++        if (cmd!=commands.end())
++            contract_add(cmd->second,{record.source,record.destination,record.order,0,
++                e.src_stages,e.dst_stages,e.src_access,e.dst_access,e.op});
++    }
++}
++
++static void add_region(const Region &r)
++{
++    if (!r.memory || region_count>=regions.size()) return;
++    for (unsigned i=0;i<region_count;i++)
++        if (regions[i].memory==r.memory && regions[i].offset==r.offset &&
++            regions[i].size==r.size) return;
++    regions[region_count++]=r;
++    log("visibility-region memory=%" PRIx64 " buffer=%" PRIx64 " address=%" PRIx64
++        " offset=%" PRIu64 " size=%" PRIu64,r.memory,r.buffer,r.address,r.offset,r.size);
++    auto first=history_serial>=history.size() ? history_serial-history.size()+1 : 1;
++    for (unsigned n=first;n<=history_serial;++n) {
++        const auto &e=history[n%history.size()];
++        if (e.event.serial==n) report_event(e,&r);
++    }
++    const auto oldest=writer_serial>=previous_writers.size() ? writer_serial-previous_writers.size()+1 : 1;
++    for (uint64_t n=oldest;n<=writer_serial;++n) {
++        const auto &w=previous_writers[n%previous_writers.size()];
++        if (w.serial==n && overlap(r,w.region)) report_writer(w);
++    }
++}
++
++static bool descriptor_slot(VkCommandBuffer cb,const Command &c,bool compute,uint32_t slot,View *out)
++{
++    uint64_t set=compute ? c.compute_set : c.graphics_set;
++    if (set) {
++        auto v=views.find({set,slot});
++        if (v==views.end()) return false;
++        *out=v->second;
++        return true;
++    }
++    uint64_t db=compute ? c.compute_db : c.graphics_db;
++    uint32_t stride=compute ? c.compute_stride : c.graphics_stride;
++    if (!db || !stride || stride>256 || slot>(UINT64_MAX-db)/stride) return false;
++    uint64_t address=db+uint64_t(stride)*slot;
++    std::array<uint8_t,256> bytes{};
++    if (!sample(buffer_at(address),address,bytes.data(),stride)) return false;
++    for (size_t length=64;length<=stride;length+=64) {
++        auto entry=descriptors.find(hash(bytes.data(),length));
++        if (entry!=descriptors.end() && !entry->second.ambiguous &&
++            entry->second.size==length && !memcmp(bytes.data(),entry->second.data.data(),length)) {
++            *out=entry->second.view;
++            return true;
++        }
++    }
++    return decode_a7xx_ssbo(cb,bytes.data(),stride,out);
++}
++
++// Eight disjoint 128-byte windows, at most eight command buffer recordings.
++static constexpr unsigned window_count=8, window_elements=16;
++static constexpr unsigned window_bytes=window_elements*sizeof(uint64_t);
++static constexpr unsigned control_source=3072, control_dest=3064;
++static constexpr uint64_t control_word=UINT64_C(0x4ce57982818d3ac6);
++static uint64_t canary(uint64_t order,unsigned index)
++{
++    return UINT64_C(0x9b203d736ac9f200) ^ (order<<8) ^ index;
++}
++struct Snapshot {
++    tu_device *device{};
++    tu_bo *source{}, *staging{};
++    tu_queue *queue{};
++    uint64_t order{};
++    uint32_t fence{};
++    bool submitted{}, finished{}, reused{}, indirect{};
++    std::array<uint64_t,window_count> offsets{};
++};
++static std::array<Snapshot,16> snapshots;
++
++static bool skip_visibility()
++{
++    static const bool enabled=[] {
++        const char *value=getenv("TU_RE9_VIS_SKIP");
++        if (value && !strcmp(value,"1")) return true;
++#ifdef __ANDROID__
++        char property[PROP_VALUE_MAX]{};
++        return __system_property_get("debug.re9vis.skip",property)>0 && !strcmp(property,"1");
++#else
++        return false;
++#endif
++    }();
++    return enabled;
++}
++
++static void snapshot_before_dispatch(VkCommandBuffer cb,Command &state,const Region &r,bool indirect=false)
++{
++    auto cmd=tu_cmd_buffer_from_handle(cb);
++    auto dev=cmd->device;
++    auto &snapshot_id=indirect ? state.indirect_snapshot : state.snapshot;
++    const uint32_t align=indirect ? 3 : 7;
++    if (snapshot_id || !r.address || r.size<(indirect ? 12 : window_count*window_bytes) ||
++        ((r.address|r.size)&align) || cmd->state.pass ||
++        cmd->vk.level!=VK_COMMAND_BUFFER_LEVEL_PRIMARY ||
++        (cmd->usage_flags&VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT) ||
++        strcmp(dev->instance->knl->name,"kgsl") || fd_dev_gen(&dev->physical_device->dev_id)!=7)
++        return;
++    auto resource=tu_buffer_from_handle(reinterpret_cast<VkBuffer>(uintptr_t(r.buffer)));
++    if ((resource->vk.create_flags&VK_BUFFER_CREATE_SPARSE_BINDING_BIT) ||
++        cmd->vk.pool->flags&VK_COMMAND_POOL_CREATE_PROTECTED_BIT ||
++        !resource->bo || r.address<resource->bo->iova ||
++        r.address-resource->bo->iova>=resource->bo->size ||
++        r.size>resource->bo->size-(r.address-resource->bo->iova))
++        return;
++    auto first=snapshots.begin()+(indirect ? 8 : 0);
++    auto last=first+8;
++    auto slot=std::find_if(first,last,[](const Snapshot &s){return !s.device;});
++    if (slot==last) return;
++    tu_bo *stage=nullptr;
++    if (tu_bo_init_new(dev,&dev->vk.base,&stage,4096,static_cast<tu_bo_alloc_flags>(0),
++                      "RE9 visibility readback")!=VK_SUCCESS)
++        return;
++    if (tu_bo_map(dev,stage,nullptr)!=VK_SUCCESS) {
++        tu_bo_finish(dev,stage);
++        return;
++    }
++
++    slot->device=dev;
++    slot->source=tu_bo_get_ref(resource->bo);
++    slot->staging=stage;
++    slot->order=++trace_order;
++    slot->indirect=indirect;
++    snapshot_id=unsigned(slot-snapshots.begin())+1;
++    auto mapped=static_cast<uint8_t *>(stage->map);
++    for (unsigned i=0;i<window_count*window_elements;i++) {
++        const uint64_t value=canary(slot->order,i);
++        memcpy(mapped+8*i,&value,8);
++    }
++    const auto initial=canary(slot->order,255);
++    memcpy(mapped+control_dest,&initial,8);
++    memcpy(mapped+control_source,&control_word,8);
++    if (stage->cached_non_coherent)
++        tu_bo_sync_cache(dev,stage,0,4096,TU_MEM_SYNC_CACHE_TO_GPU);
++    std::atomic_thread_fence(std::memory_order_seq_cst);
++    // CP_MEMCPY is a system-memory read/write. Drain writing engines and
++    // clean GPU caches before the first copy, then complete the CP copies
++    // before the original dispatch. No commands are inserted in another queue.
++    auto &cache=cmd->state.cache;
++    cache.flush_bits|=TU_CMD_FLAG_ALL_CLEAN|TU_CMD_FLAG_WAIT_FOR_IDLE;
++    tu_cs_emit_wfi(&cmd->cs);
++    TU_CALLX(dev,tu_emit_cache_flush)(cmd);
++    for (unsigned i=0;i<(indirect ? 1 : window_count);i++) {
++        const uint64_t offset=indirect ? 0 : ((r.size-window_bytes)/8*i/(window_count-1))*8;
++        slot->offsets[i]=offset;
++        tu_cs_emit_pkt7(&cmd->cs,CP_MEMCPY,5);
++        tu_cs_emit(&cmd->cs,indirect ? 3 : window_bytes/4);
++        tu_cs_emit_qw(&cmd->cs,r.address+offset);
++        tu_cs_emit_qw(&cmd->cs,stage->iova+i*window_bytes);
++    }
++    tu_cs_emit_wfi(&cmd->cs);
++    tu_cs_emit_pkt7(&cmd->cs,CP_MEMCPY,5);
++    tu_cs_emit(&cmd->cs,2);
++    tu_cs_emit_qw(&cmd->cs,stage->iova+control_source);
++    tu_cs_emit_qw(&cmd->cs,stage->iova+control_dest);
++    tu_cs_emit_wfi(&cmd->cs);
++    tu_cs_emit_pkt7(&cmd->cs,CP_WAIT_MEM_WRITES,0);
++    log("readback-recorded id=%u order=%" PRIu64 " cmd=%" PRIx64 " address=%" PRIx64,
++        snapshot_id,slot->order,key(cb),r.address);
++}
++
++// Called under the Turnip submit mutex. Poll the retired KGSL timestamp
++// without blocking the submitting thread or changing app semaphore waits.
++static void poll_snapshot(tu_queue *queue,Snapshot &s)
++{
++    if (!s.submitted || s.finished || s.queue!=queue) return;
++    if (tu_queue_wait_fence(queue,s.fence,0)!=VK_SUCCESS) return;
++    s.finished=true;
++    if (s.reused) {
++        log("readback-discarded order=%" PRIu64 " reason=resubmitted",s.order);
++        return;
++    }
++    if (s.staging->cached_non_coherent)
++        tu_bo_sync_cache(s.device,s.staging,0,4096,TU_MEM_SYNC_CACHE_FROM_GPU);
++    uint64_t marker;
++    memcpy(&marker,static_cast<const uint8_t *>(s.staging->map)+control_dest,8);
++    if (marker!=control_word) {
++        log("readback-invalid order=%" PRIu64 " fence=%u control=%" PRIx64,s.order,s.fence,marker);
++        return;
++    }
++    if (s.indirect) {
++        uint32_t args[3], initial[3];
++        memcpy(args,s.staging->map,sizeof(args));
++        uint64_t canaries[2]={canary(s.order,0),canary(s.order,1)};
++        memcpy(initial,canaries,sizeof(initial));
++        const bool changed=args[0]!=initial[0] && args[1]!=initial[1] && args[2]!=initial[2];
++        log("indirect-args ctx=%u order=%" PRIu64 " fence=%u control=%s x=%u y=%u z=%u within_limits=%u",
++            queue->msm_queue_id,s.order,s.fence,changed?"pass":"unchanged",
++            args[0],args[1],args[2],changed && args[0]<=65535 && args[1]<=65535 && args[2]<=65535);
++        return;
++    }
++    unsigned zero=0, ones=0, other=0, unchanged=0;
++    uint64_t examples[3]{};
++    for (unsigned j=0;j<window_count*window_elements;j++) {
++        uint64_t value;
++        memcpy(&value,static_cast<const uint8_t *>(s.staging->map)+8*j,8);
++        if (value==canary(s.order,j)) ++unchanged;
++        else if (value==0) ++zero;
++        else if (value==UINT64_MAX) ++ones;
++        else {
++            if (other<3) examples[other]=value;
++            ++other;
++        }
++    }
++    if (unchanged) {
++        log("readback-invalid order=%" PRIu64 " fence=%u unchanged=%u",s.order,s.fence,unchanged);
++        return;
++    }
++    log("readback order=%" PRIu64 " fence=%u control=pass windows=%u zero=%u all_ones=%u other=%u examples=%" PRIx64 "/%" PRIx64 "/%" PRIx64,
++        s.order,s.fence,window_count,zero,ones,other,examples[0],examples[1],examples[2]);
++}
++
++void tu_re9_readback_submit(tu_queue *queue,const vk_queue_submit *submit,bool issued)
++{
++    if (!re9_gameplay_trace_enabled()) return;
++    std::lock_guard<std::mutex> guard(mutex);
++    if (!issued) {
++        for (auto &s:snapshots) poll_snapshot(queue,s);
++        return;
++    }
++    const uint64_t submission=contract_enabled() ? ++contract_submission : 0;
++    for (uint32_t i=0;i<submit->command_buffer_count;i++) {
++        auto state=commands.find(key(vk_command_buffer_to_handle(submit->command_buffers[i])));
++        if (state==commands.end()) continue;
++        const auto &command=state->second;
++        contract_submit(command,state->first,queue->msm_queue_id,queue->fence,submission,i);
++        static unsigned correlated;
++        if (command.suspect_calls && correlated<48) {
++            ++correlated;
++            __android_log_print(ANDROID_LOG_INFO,"RE9KGSL",
++                "suspect-submit spv=%016" PRIx64 " ctx=%u timestamp=%u cmd=%" PRIx64
++                " calls=%u first_order=%" PRIu64 " last_order=%" PRIu64,
++                suspect_shader,queue->msm_queue_id,unsigned(queue->fence),
++                key(vk_command_buffer_to_handle(submit->command_buffers[i])),
++                command.suspect_calls,command.suspect_first,command.suspect_last);
++        }
++        for (const unsigned id : {command.snapshot,command.indirect_snapshot}) {
++            if (!id) continue;
++            auto &s=snapshots[id-1];
++            if (s.device!=queue->device || s.finished) continue;
++            if (s.submitted) { s.reused=true; continue; }
++            s.submitted=true;
++            s.queue=queue;
++            s.fence=queue->fence;
++            log("readback-submitted id=%u order=%" PRIu64 " queue=%u fence=%u",
++                id,s.order,queue->msm_queue_id,s.fence);
++        }
++    }
++    for (auto &s:snapshots) poll_snapshot(queue,s);
++}
++
++void tu_re9_poll_indirect(tu_queue *queue)
++{
++    if (!re9_gameplay_trace_enabled()) return;
++    std::unique_lock<std::mutex> lock(mutex,std::try_to_lock);
++    if (lock.owns_lock())
++        for (auto &s:snapshots)
++            if (s.indirect) poll_snapshot(queue,s);
++}
++
++static void release_snapshots(tu_device *device)
++{
++    for (auto &s:snapshots) {
++        if (s.device!=device) continue;
++        if (s.queue) poll_snapshot(s.queue,s);
++        tu_bo_finish(device,s.staging);
++        tu_bo_finish(device,s.source);
++        s={};
++    }
++}
++
++static bool work(VkCommandBuffer cb,bool compute,const char *op)
++{
++    std::lock_guard<std::mutex> guard(mutex);
++    auto state=commands.find(key(cb));
++    if (state==commands.end()) return false;
++    auto &c=state->second;
++    auto pipeline=compute ? c.compute : c.graphics;
++    auto p=pipelines.find(pipeline);
++    if (p==pipelines.end()) return false;
++    const auto &t=*p->second;
++    if (t.hash==suspect_shader) {
++        c.suspect_last=++trace_order;
++        if (!c.suspect_first) c.suspect_first=c.suspect_last;
++        ++c.suspect_calls;
++    }
++    auto producer=producers.find(t.hash);
++    if (producer!=producers.end() && !producer->second.emitted) {
++        auto &meta=producer->second;
++        if (meta.dxil || producer_lines<64) {
++            ++producer_lines;
++            meta.emitted=true;
++            log("producer-signature spv=%" PRIx64 " dxil=%s physical_store=%u original_atomic64=%u cas32=%u cmd=%" PRIx64 " op=%s",
++                t.hash,meta.dxil?meta.dxil:"unknown",meta.physical_write,meta.atomic64,meta.cas32,key(cb),op);
++        }
++    }
++    
++    const auto words=compute ? c.compute_words : c.graphics_words;
++    const auto mask=compute ? c.compute_mask : c.graphics_mask;
++    if ((t.hash==UINT64_C(0xa364b03f109a0ac2) || t.hash==suspect_shader) && compute) {
++        static unsigned binding_logs[2]{};
++        auto &logged=binding_logs[t.hash==suspect_shader];
++        if (logged<24) {
++            ++logged;
++            const uint32_t slot=words[2];
++            View view{};
++            Region r{};
++            if ((mask & (1u<<2)) && descriptor_slot(cb,c,true,slot,&view)) r=region_of(view);
++            contract_add(c,{{},r,++trace_order,t.hash,0,0,0,0,"compute-uav"});
++            log("producer-uav-binding spv=%" PRIx64 " cmd=%" PRIx64 " op=%s slot=%u memory=%" PRIx64
++                " offset=%" PRIu64 " size=%" PRIu64 " address=%" PRIx64,
++                t.hash,key(cb),op,slot,r.memory,r.offset,r.size,r.address);
++        }
++    }
++    const bool reader=t.hash==targets[4].hash || t.hash==targets[5].hash;
++    bool skip=false;
++    auto inspect=[&](Index index) {
++        if (index.word>=0 && !(mask & (1u<<index.word))) return;
++        uint32_t slot=index.bias+(index.word>=0 ? words[index.word] : 0);
++        View view{};
++        Region r{};
++        if (descriptor_slot(cb,c,compute,slot,&view)) r=region_of(view);
++        if (contract_enabled())
++            contract_add(c,{reader ? r : Region{},reader ? Region{} : r,
++                ++trace_order,t.hash,0,0,0,0,reader ? "viscopy" :
++                (compute ? "compute-writer" : "graphics-writer"),tu_cmd_buffer_from_handle(cb)->state.pass!=nullptr});
++        if (reader) {
++            if (reader_logs<160) {
++                ++reader_logs;
++                log("reader shader=%s spv=%" PRIx64 " cmd=%" PRIx64 " op=%s slot=%u resolved=%u order=%" PRIu64,
++                    t.dxil,t.hash,key(cb),op,slot,r.memory!=0,++trace_order);
++            }
++            c.matched=true;
++            add_region(r);
++            if (compute && r.memory && !strcmp(op,"dispatch-base")) {
++                snapshot_before_dispatch(cb,c,r);
++                skip=skip_visibility();
++                if (skip && reader_logs<160)
++                    log("ablation skipped-viscopy cmd=%" PRIx64 " shader=%s",key(cb),t.dxil);
++            }
++        } else if (r.memory) {
++            Writer w{r,t.hash,key(cb),pipeline,++writer_serial,++trace_order,slot,op};
++            const auto serial=writer_serial;
++            previous_writers[serial%previous_writers.size()]=w;
++            previous_writers[serial%previous_writers.size()].serial=serial;
++            if (observed(r)) {
++                c.matched=true;
++                report_writer(w);
++            }
++        }
++    };
++    auto dynamic=writer_modules.find(t.hash);
++    if (dynamic!=writer_modules.end()) {
++        auto &indices=dynamic->second.indices;
++        for (unsigned i=0;i<indices.count;i++) inspect(indices.slots[i]);
++    } else if (t.word<32) inspect({int(t.word),t.bias});
++    return skip;
++}
++
++#define VKFN(ret, name, ...) [[maybe_unused]] static VKAPI_ATTR ret VKAPI_CALL layer_##name(__VA_ARGS__)
++#define NEXT(name, h) auto next = NATIVE(name,h)
++#define LOCK std::lock_guard<std::mutex> guard(mutex)
++
++struct CachedShader {
++    VkShaderModuleIdentifierEXT identifier;
++    const Target *target;
++};
++static std::unordered_map<uint64_t,CachedShader> identifier_cache;
++static unsigned opaque_stages;
++unsigned tu_re9_repair_mode()
++{
++    if (!re9_gameplay_trace_enabled()) return 0;
++    static const unsigned mode=[] {
++        char p[PROP_VALUE_MAX]{};
++        __system_property_get("debug.re9vis.shader",p);
++        if (!strcmp(p,"nonuniform")) return RE9_NONUNIFORM;
++        if (!strcmp(p,"atomic")) return RE9_ATOMIC;
++        if (!strcmp(p,"both")) return RE9_BOTH;
++        return RE9_OFF;
++    }();
++    return mode;
++}
++
++// Tracks the actual byte hash independently of the original producer label.
++struct AuditModule { uint64_t source, effective; bool atomic; };
++static std::unordered_map<uint64_t,AuditModule> audited_bytes;
++static std::unordered_map<uint64_t,AuditModule> audited_ids;
++
++static AuditModule audit_bytes(const void *data,size_t size)
++{
++    if (!data || (size!=15672 && size!=24432 && size!=15636 && size!=24396)) return {};
++    auto h=hash(data,size);
++    auto entry=audited_bytes.find(h);
++    if (entry!=audited_bytes.end()) return entry->second;
++    if (h==suspect_shader || h==UINT64_C(0xa364b03f109a0ac2)) return {h,h,true};
++    return {};
++}
++
++unsigned tu_re9_audit_input(const VkPipelineShaderStageCreateInfo *stage,
++                            bool hit,uint64_t *source_hash)
++{
++    if (!re9_gameplay_trace_enabled()) return 0;
++    LOCK;
++    AuditModule audit{};
++    const char *path="identifier";
++    if (stage->module) {
++        auto module=vk_shader_module_from_handle(stage->module);
++        audit=audit_bytes(module->data,module->size);
++        path="module";
++    } else {
++        for (auto p=static_cast<const VkBaseInStructure *>(stage->pNext);p;p=p->pNext) {
++            if (p->sType==VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO) {
++                auto info=reinterpret_cast<const VkShaderModuleCreateInfo *>(p);
++                audit=audit_bytes(info->pCode,info->codeSize);
++                path="inline";
++                break;
++            }
++            if (p->sType==VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_MODULE_IDENTIFIER_CREATE_INFO_EXT) {
++                auto id=reinterpret_cast<const VkPipelineShaderStageModuleIdentifierCreateInfoEXT *>(p);
++                if (!id->identifierSize || id->identifierSize>VK_MAX_SHADER_MODULE_IDENTIFIER_SIZE_EXT)
++                    continue;
++                // The Turnip identifier is the full BLAKE3 of the effective
++                // code. Byte-verify the same identifier cached by the wrapper.
++                auto key_hash=hash(id->pIdentifier,id->identifierSize);
++                auto found=audited_ids.find(key_hash);
++                auto expected=identifier_cache.find(key_hash);
++                if (found!=audited_ids.end() && expected!=identifier_cache.end() &&
++                    expected->second.identifier.identifierSize==id->identifierSize &&
++                    !memcmp(expected->second.identifier.identifier,id->pIdentifier,id->identifierSize))
++                    audit=found->second;
++            }
++        }
++    }
++    *source_hash=audit.source;
++    if (!audit.source) return 0;
++    log("pipeline-input original=%016" PRIx64 " effective=%016" PRIx64 " spv_atomic64=%u mode=%u path=%s cache=%s",
++        audit.source,audit.effective,audit.atomic,tu_re9_repair_mode(),path,hit?"hit":"miss");
++    return audit.atomic ? 2 : 1;
++}
++
++static AuditModule audited_module_bytes(VkShaderModule handle)
++{
++    auto module=vk_shader_module_from_handle(handle);
++    return audit_bytes(module->data,module->size);
++}
++
++static bool repair_visibility_module(const VkShaderModuleCreateInfo *in,
++                                     VkShaderModuleCreateInfo &out,
++                                     std::vector<uint32_t> &words)
++{
++    const unsigned mode=tu_re9_repair_mode();
++    const bool suspect=repair_qsa_suspect(in->pCode,in->codeSize,words,mode);
++    if (!suspect && !repair_qsa_visibility(in->pCode,in->codeSize,words)) return false;
++    out=*in;
++    out.pCode=words.data();
++    out.codeSize=words.size()*sizeof(uint32_t);
++    {
++        LOCK;
++        auto effective=hash(out.pCode,out.codeSize);
++        audited_bytes.emplace(effective,AuditModule{hash(in->pCode,in->codeSize),effective,
++                              suspect && !(mode&RE9_ATOMIC)});
++    }
++    static std::atomic<bool> reported[2]{};
++    if (!reported[suspect].exchange(true,std::memory_order_relaxed))
++        __android_log_print(ANDROID_LOG_INFO,"RE9EXP20",
++                            "shader-repaired dxil=%s spv=%s nonuniform=%u dead_atomic_load=%s",
++                            suspect?"75815e8c51168802":"07e43d096e42a457",
++                            suspect?"9491a5106b7f9d48":"a364b03f109a0ac2",
++                            suspect ? ((mode&RE9_NONUNIFORM)?22u:0u) : 14u,
++                            suspect && !(mode&RE9_ATOMIC)?"retained":"removed");
++    return true;
++}
++
++VKFN(VkResult, CreateShaderModule, VkDevice d,const VkShaderModuleCreateInfo *i,const VkAllocationCallbacks *a,VkShaderModule *o)
++{
++    NEXT(CreateShaderModule,d);
++    VkShaderModuleCreateInfo fixed{};
++    std::vector<uint32_t> words;
++    auto r=next(d,repair_visibility_module(i,fixed,words)?&fixed:i,a,o);
++    if (r==VK_SUCCESS) {
++        LOCK;
++        if (auto t=target(i)) {
++            save(shaders,key(*o),t);
++            if (!writer_modules.count(t->hash))
++                log("module dxil=%s spv=%" PRIx64,t->dxil,t->hash);
++        }
++    }
++    return r;
++}
++VKFN(void, DestroyShaderModule, VkDevice d,VkShaderModule m,const VkAllocationCallbacks *a)
++{
++    NEXT(DestroyShaderModule,d);
++    { LOCK; shaders.erase(key(m)); }
++    next(d,m,a);
++}
++static void remember_identifier(const VkShaderModuleIdentifierEXT *id,const Target *t)
++{
++    if (t && id->identifierSize && id->identifierSize<=VK_MAX_SHADER_MODULE_IDENTIFIER_SIZE_EXT)
++        save(identifier_cache,hash(id->identifier,id->identifierSize),CachedShader{*id,t});
++}
++VKFN(void, GetShaderModuleIdentifierEXT,VkDevice d,VkShaderModule m,VkShaderModuleIdentifierEXT *out)
++{
++    NEXT(GetShaderModuleIdentifierEXT,d);
++    next(d,m,out);
++    LOCK;
++    auto it=shaders.find(key(m));
++    if (it!=shaders.end()) {
++        remember_identifier(out,it->second);
++        auto audit=audited_module_bytes(m);
++        if (audit.source && out->identifierSize<=VK_MAX_SHADER_MODULE_IDENTIFIER_SIZE_EXT)
++            save(audited_ids,hash(out->identifier,out->identifierSize),audit);
++    }
++}
++VKFN(void, GetShaderModuleCreateInfoIdentifierEXT,VkDevice d,const VkShaderModuleCreateInfo *info,
++     VkShaderModuleIdentifierEXT *out)
++{
++    NEXT(GetShaderModuleCreateInfoIdentifierEXT,d);
++    VkShaderModuleCreateInfo fixed{};
++    std::vector<uint32_t> words;
++    next(d,repair_visibility_module(info,fixed,words)?&fixed:info,out);
++    LOCK;
++    remember_identifier(out,target(info));
++    auto audit=words.empty()?audit_bytes(info->pCode,info->codeSize):audit_bytes(fixed.pCode,fixed.codeSize);
++    if (audit.source && out->identifierSize<=VK_MAX_SHADER_MODULE_IDENTIFIER_SIZE_EXT)
++        save(audited_ids,hash(out->identifier,out->identifierSize),audit);
++}
++static const Target *lookup_stage_identifier(const VkPipelineShaderStageModuleIdentifierCreateInfoEXT *id,
++                                             VkShaderStageFlagBits stage)
++{
++    if (!id->identifierSize || id->identifierSize>VK_MAX_SHADER_MODULE_IDENTIFIER_SIZE_EXT)
++        return nullptr;
++    uint64_t key=hash(id->pIdentifier,id->identifierSize);
++    auto it=identifier_cache.find(key);
++    if (it!=identifier_cache.end() && it->second.identifier.identifierSize==id->identifierSize &&
++        !memcmp(it->second.identifier.identifier,id->pIdentifier,id->identifierSize))
++        return it->second.target;
++    if (opaque_stages<32) {
++        ++opaque_stages;
++        log("opaque-shader-identifier stage=%x identifier_hash=%" PRIx64,stage,key);
++    }
++    return nullptr;
++}
++
++static const Target *stage(const VkPipelineShaderStageCreateInfo &s)
++{
++    auto previous=shaders.find(key(s.module));
++    if (previous!=shaders.end()) return previous->second;
++    for (auto p=(const VkBaseInStructure *)s.pNext; p; p=p->pNext) {
++        if (p->sType==VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO)
++            if (auto t=target(reinterpret_cast<const VkShaderModuleCreateInfo *>(p))) return t;
++        if (p->sType==VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_MODULE_IDENTIFIER_CREATE_INFO_EXT)
++            return lookup_stage_identifier(
++                reinterpret_cast<const VkPipelineShaderStageModuleIdentifierCreateInfoEXT *>(p),s.stage);
++    }
++    return nullptr;
++}
++VKFN(VkResult, CreateComputePipelines, VkDevice d,VkPipelineCache cache,uint32_t n,const VkComputePipelineCreateInfo *i,const VkAllocationCallbacks *a,VkPipeline *o)
++{
++    NEXT(CreateComputePipelines,d);
++    struct InlineModule { VkShaderModuleCreateInfo info; std::vector<uint32_t> words; };
++    std::vector<VkComputePipelineCreateInfo> pipelines_fixed;
++    std::vector<InlineModule> modules;
++    for (uint32_t j=0;j<n;j++) {
++        auto stage=static_cast<const VkBaseInStructure *>(i[j].stage.pNext);
++        if (i[j].stage.module || !stage || stage->sType!=VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO)
++            continue;
++        InlineModule fixed{};
++        if (!repair_visibility_module(reinterpret_cast<const VkShaderModuleCreateInfo *>(stage),
++                                      fixed.info,fixed.words))
++            continue;
++        if (modules.empty()) {
++            pipelines_fixed.assign(i,i+n);
++            modules.resize(n);
++        }
++        modules[j]=std::move(fixed);
++        pipelines_fixed[j].stage.pNext=&modules[j].info;
++    }
++    auto r=next(d,cache,n,modules.empty()?i:pipelines_fixed.data(),a,o);
++    {
++        LOCK;
++        static unsigned returns=0;
++        for (uint32_t j=0;j<n;j++) {
++            auto t=stage(i[j].stage);
++            if (!t) continue;
++            if (r==VK_SUCCESS && o[j]) save(pipelines,key(o[j]),t);
++            if (t->hash==suspect_shader && returns<24) {
++                ++returns;
++                __android_log_print(ANDROID_LOG_INFO,"RE9EXP20",
++                    "pipeline-native-return original=%016" PRIx64 " result=%d index=%u count=%u",
++                    t->hash,int(r),j,n);
++            }
++        }
++    }
++    return r;
++}
++VKFN(VkResult, CreateGraphicsPipelines, VkDevice d,VkPipelineCache cache,uint32_t n,const VkGraphicsPipelineCreateInfo *i,const VkAllocationCallbacks *a,VkPipeline *o)
++{
++    NEXT(CreateGraphicsPipelines,d);
++    auto r=next(d,cache,n,i,a,o);
++    if (r==VK_SUCCESS) {
++        LOCK;
++        for (uint32_t j=0;j<n;j++) if (o[j]) {
++            const Target *t=nullptr;
++            for (uint32_t k=0;k<i[j].stageCount;k++) {
++                const auto &shader=i[j].pStages[k];
++                if (auto candidate=stage(shader))
++                    if (!t || shader.stage==VK_SHADER_STAGE_FRAGMENT_BIT) t=candidate;
++            }
++            for (auto p=(const VkBaseInStructure *)i[j].pNext;p&&!t;p=p->pNext)
++                if(p->sType==VK_STRUCTURE_TYPE_PIPELINE_LIBRARY_CREATE_INFO_KHR) {
++                    const auto *libs=reinterpret_cast<const VkPipelineLibraryCreateInfoKHR *>(p);
++                    for (uint32_t k=0;k<libs->libraryCount && !t;k++) {
++                        auto lib=pipelines.find(key(libs->pLibraries[k]));
++                        if(lib!=pipelines.end()) t=lib->second;
++                    }
++                }
++            if (t) save(pipelines,key(o[j]),t);
++        }
++    }
++    return r;
++}
++VKFN(void, DestroyPipeline, VkDevice d,VkPipeline p,const VkAllocationCallbacks *a)
++{
++    NEXT(DestroyPipeline,d);
++    { LOCK; pipelines.erase(key(p)); }
++    next(d,p,a);
++}
++VKFN(VkResult, CreateBuffer, VkDevice d,const VkBufferCreateInfo *i,const VkAllocationCallbacks *a,VkBuffer *o)
++{
++    NEXT(CreateBuffer,d);
++    auto r=next(d,i,a,o);
++    if (r==VK_SUCCESS) { LOCK; save(buffers,key(*o),Buffer{i->size,0,0,0}); event("create-buffer",0,key(*o),0,i->usage,0,i->size); }
++    return r;
++}
++VKFN(void, DestroyBuffer, VkDevice d,VkBuffer b,const VkAllocationCallbacks *a)
++{
++    NEXT(DestroyBuffer,d);
++    { LOCK; event("destroy-buffer",0,key(b),0,0,0,0); buffers.erase(key(b));
++ }
++    next(d,b,a);
++}
++static void bound(VkBuffer buffer,VkDeviceMemory mem,VkDeviceSize off)
++{
++    auto b=buffers.find(key(buffer));
++    if(b!=buffers.end()){ b->second.memory=key(mem); b->second.offset=off; b->second.address=tu_buffer_from_handle(buffer)->vk.device_address; }
++
++}
++VKFN(VkResult, BindBufferMemory, VkDevice d,VkBuffer b,VkDeviceMemory m,VkDeviceSize o)
++{
++    NEXT(BindBufferMemory,d);
++    auto r=next(d,b,m,o);
++    if(r==VK_SUCCESS){LOCK; bound(b,m,o);}
++    return r;
++}
++#define BIND2(name) VKFN(VkResult,name,VkDevice d,uint32_t n,const VkBindBufferMemoryInfo *i) { \
++    NEXT(name,d); auto r=next(d,n,i); if(r==VK_SUCCESS){ LOCK; for(uint32_t j=0;j<n;j++) bound(i[j].buffer,i[j].memory,i[j].memoryOffset); } return r; }
++BIND2(BindBufferMemory2)
++BIND2(BindBufferMemory2KHR)
++#define BDA(name) VKFN(VkDeviceAddress,name,VkDevice d,const VkBufferDeviceAddressInfo *i) { \
++    NEXT(name,d); auto r=next(d,i); { LOCK; auto b=buffers.find(key(i->buffer)); if(b!=buffers.end()) b->second.address=r; } return r; }
++BDA(GetBufferDeviceAddress)
++BDA(GetBufferDeviceAddressKHR)
++VKFN(VkResult, AllocateMemory,VkDevice d,const VkMemoryAllocateInfo *i,const VkAllocationCallbacks *a,VkDeviceMemory *m)
++{
++    NEXT(AllocateMemory,d); auto r=next(d,i,a,m);
++    if(r==VK_SUCCESS){LOCK;save(memory_sizes,key(*m),i->allocationSize); save(allocation_ids,key(*m),++allocation_serial);}
++    return r;
++}
++VKFN(void, FreeMemory,VkDevice d,VkDeviceMemory m,const VkAllocationCallbacks *a)
++{
++    NEXT(FreeMemory,d); {LOCK; memory_sizes.erase(key(m)); maps.erase(key(m)); allocation_ids.erase(key(m));
++      for (unsigned i=0;i<region_count;) {
++          if (regions[i].memory==key(m)) regions[i]=regions[--region_count];
++          else ++i;
++      }} next(d,m,a);
++}
++static void mapped(VkDeviceMemory m, VkDeviceSize offset, VkDeviceSize size, const void *p)
++{
++    auto it=memory_sizes.find(key(m));
++    if(size==VK_WHOLE_SIZE) {
++        if(it==memory_sizes.end() || offset>it->second) return;
++        size=it->second-offset;
++    }
++    save(maps,key(m),Map{p,offset,size});
++}
++VKFN(VkResult, MapMemory,VkDevice d,VkDeviceMemory m,VkDeviceSize o,VkDeviceSize s,VkMemoryMapFlags f,void **p)
++{
++    NEXT(MapMemory,d); auto r=next(d,m,o,s,f,p);
++    if(r==VK_SUCCESS){LOCK; mapped(m,o,s,*p);}
++    return r;
++}
++VKFN(void, UnmapMemory,VkDevice d,VkDeviceMemory m)
++{
++    NEXT(UnmapMemory,d); {LOCK;maps.erase(key(m));} next(d,m);
++}
++#define MAP2(name) VKFN(VkResult,name,VkDevice d,const VkMemoryMapInfoKHR *i,void **p) { \
++    NEXT(name,d); auto r=next(d,i,p); if(r==VK_SUCCESS){LOCK;mapped(i->memory,i->offset,i->size,*p);}return r; }
++MAP2(MapMemory2KHR)
++#define UNMAP2(name) VKFN(VkResult,name,VkDevice d,const VkMemoryUnmapInfoKHR *i) { \
++    NEXT(name,d); {LOCK;maps.erase(key(i->memory));}return next(d,i); }
++UNMAP2(UnmapMemory2KHR)
++VKFN(void, GetDescriptorEXT,VkDevice d,const VkDescriptorGetInfoEXT *i,size_t s,void *p)
++{
++    NEXT(GetDescriptorEXT,d); next(d,i,s,p);
++    if(i->type!=VK_DESCRIPTOR_TYPE_STORAGE_BUFFER || !i->data.pStorageBuffer || !s || s>256) return;
++    Bytes b{}; b.size=s;
++    memcpy(b.data.data(),p,s);
++    b.view={0,0,i->data.pStorageBuffer->range,i->data.pStorageBuffer->address};
++    LOCK;
++    const auto h=hash(p,s);
++    auto previous=descriptors.find(h);
++    if(previous!=descriptors.end()) {
++        auto &old=previous->second;
++        if (old.size!=s || memcmp(old.data.data(),p,s) || old.view.address!=b.view.address ||
++            old.view.size!=b.view.size) old.ambiguous=true;
++    } else save(descriptors,h,b);
++}
++VKFN(void, UpdateDescriptorSets,VkDevice d,uint32_t n,const VkWriteDescriptorSet *w,uint32_t nc,const VkCopyDescriptorSet *c)
++{
++    NEXT(UpdateDescriptorSets,d); next(d,n,w,nc,c);
++    LOCK;
++    for(uint32_t i=0;i<n;i++) if(w[i].dstBinding==0) for(uint32_t j=0;j<w[i].descriptorCount;j++) {
++        ViewKey k{key(w[i].dstSet),w[i].dstArrayElement+j};
++        if(w[i].descriptorType==VK_DESCRIPTOR_TYPE_STORAGE_BUFFER && w[i].pBufferInfo) {
++            auto &b=w[i].pBufferInfo[j]; save(views,k,View{key(b.buffer),b.offset,b.range,0});
++        } else views.erase(k);
++    }
++    for(uint32_t i=0;i<nc;i++) if(c[i].dstBinding==0) for(uint32_t j=0;j<c[i].descriptorCount;j++) {
++        ViewKey k{key(c[i].dstSet),c[i].dstArrayElement+j};
++        auto source=views.find({key(c[i].srcSet),c[i].srcArrayElement+j});
++        if(c[i].srcBinding==0 && source!=views.end()) save(views,k,source->second);
++        else views.erase(k);
++    }
++}
++VKFN(VkResult, BeginCommandBuffer,VkCommandBuffer c,const VkCommandBufferBeginInfo *i)
++{
++    NEXT(BeginCommandBuffer,c); auto r=next(c,i);
++    if(r==VK_SUCCESS){
++        LOCK;
++        Command state{};
++        state.first_event=history_serial+1;
++        if (contract_enabled()) state.contract_generation=++contract_generation;
++        save(commands,key(c),std::move(state));
++    }
++    return r;
++}
++VKFN(void, FreeCommandBuffers,VkDevice d,VkCommandPool p,uint32_t n,const VkCommandBuffer *c)
++{
++    NEXT(FreeCommandBuffers,d); {LOCK;for(uint32_t i=0;i<n;i++) commands.erase(key(c[i]));} next(d,p,n,c);
++}
++VKFN(void, CmdBindPipeline,VkCommandBuffer c,VkPipelineBindPoint bp,VkPipeline p)
++{
++    NEXT(CmdBindPipeline,c); next(c,bp,p);
++    LOCK; auto i=commands.find(key(c)); if(i==commands.end()) return;
++    if(bp==VK_PIPELINE_BIND_POINT_COMPUTE) i->second.compute=key(p);
++    if(bp==VK_PIPELINE_BIND_POINT_GRAPHICS) i->second.graphics=key(p);
++}
++VKFN(void, CmdBindDescriptorSets2, VkCommandBuffer c, const VkBindDescriptorSetsInfo *info)
++{
++    NEXT(CmdBindDescriptorSets2,c); next(c,info);
++    if (info->firstSet>2 || info->descriptorSetCount<=2-info->firstSet) return;
++    LOCK;
++    auto i=commands.find(key(c));
++    if (i==commands.end()) return;
++    auto set=key(info->pDescriptorSets[2-info->firstSet]);
++    if (info->stageFlags & VK_SHADER_STAGE_COMPUTE_BIT) { i->second.compute_set=set; i->second.compute_db=0; }
++    if (info->stageFlags & VK_SHADER_STAGE_ALL_GRAPHICS) { i->second.graphics_set=set; i->second.graphics_db=0; }
++}
++VKFN(void, CmdSetDescriptorBufferOffsets2EXT, VkCommandBuffer c, const VkSetDescriptorBufferOffsetsInfoEXT *info)
++{
++    NEXT(CmdSetDescriptorBufferOffsets2EXT,c); next(c,info);
++    if (info->firstSet>2 || info->setCount<=2-info->firstSet || !info->layout) return;
++    auto layout=tu_pipeline_layout_from_handle(info->layout);
++    if (layout->num_sets<=2 || !layout->set[2].layout || !layout->set[2].layout->binding_count) return;
++    const auto &binding=layout->set[2].layout->binding[0];
++    auto j=2-info->firstSet;
++    auto cmd=tu_cmd_buffer_from_handle(c);
++    uint64_t address=cmd->state.descriptor_buffer_iova[info->pBufferIndices[j]]+info->pOffsets[j]+binding.offset;
++    LOCK;
++    auto i=commands.find(key(c));
++    if (i==commands.end()) return;
++    if (info->stageFlags & VK_SHADER_STAGE_COMPUTE_BIT) {
++        i->second.compute_db=address; i->second.compute_stride=binding.size; i->second.compute_set=0;
++    }
++    if (info->stageFlags & VK_SHADER_STAGE_ALL_GRAPHICS) {
++        i->second.graphics_db=address; i->second.graphics_stride=binding.size; i->second.graphics_set=0;
++    }
++}
++VKFN(void, CmdPushConstants2, VkCommandBuffer c, const VkPushConstantsInfo *info)
++{
++    NEXT(CmdPushConstants2,c); next(c,info);
++    LOCK;
++    auto i=commands.find(key(c));
++    if (i==commands.end()) return;
++    for (uint32_t word=info->offset/4; word<32 && 4*(word+1)<=info->offset+info->size; ++word) {
++        uint32_t value;
++        memcpy(&value, static_cast<const uint8_t *>(info->pValues)+word*4-info->offset,4);
++        if (info->stageFlags & VK_SHADER_STAGE_COMPUTE_BIT) {
++            i->second.compute_words[word]=value; i->second.compute_mask|=1u<<word;
++        }
++        if (info->stageFlags & VK_SHADER_STAGE_ALL_GRAPHICS) {
++            i->second.graphics_words[word]=value; i->second.graphics_mask|=1u<<word;
++        }
++    }
++}
++VKFN(void, CmdDispatchBase, VkCommandBuffer c, uint32_t bx,uint32_t by,uint32_t bz,uint32_t x,uint32_t y,uint32_t z)
++{
++    NEXT(CmdDispatchBase,c); if (!work(c,true,"dispatch-base")) next(c,bx,by,bz,x,y,z);
++}
++VKFN(void, CmdBindResourceHeapEXT, VkCommandBuffer c, const VkBindHeapInfoEXT *info)
++{
++    NEXT(CmdBindResourceHeapEXT,c); next(c,info);
++    LOCK;
++    auto i=commands.find(key(c));
++    if (i!=commands.end()) {
++        i->second.heap_address=info->heapRange.address;
++        i->second.heap_size=info->heapRange.size;
++    }
++}
++VKFN(void, CmdDispatch,VkCommandBuffer c,uint32_t x,uint32_t y,uint32_t z)
++{ NEXT(CmdDispatch,c); work(c,true,"dispatch"); next(c,x,y,z); }
++VKFN(void, CmdDraw,VkCommandBuffer c,uint32_t n,uint32_t i,uint32_t a,uint32_t b)
++{ NEXT(CmdDraw,c); work(c,false,"draw"); next(c,n,i,a,b); }
++VKFN(void, CmdDrawIndexed,VkCommandBuffer c,uint32_t n,uint32_t i,uint32_t a,int32_t b,uint32_t d)
++{ NEXT(CmdDrawIndexed,c); work(c,false,"draw-indexed"); next(c,n,i,a,b,d); }
++// Always opt-in. Skip uses the same sample path as sample-only, so the
++// additional cache drain is shared by the A/B runs.
++static unsigned indirect_mode()
++{
++    static const unsigned mode=[] {
++        char prop[PROP_VALUE_MAX]{};
++        __system_property_get("debug.re9vis.indirect",prop);
++        if (!strcmp(prop,"sample")) return 1u;
++        if (!strcmp(prop,"skip")) return 2u;
++        return 0u;
++    }();
++    return mode;
++}
++
++static bool suspect_indirect_args(VkCommandBuffer cb,VkBuffer b,VkDeviceSize offset)
++{
++    LOCK;
++    auto command=commands.find(key(cb));
++    if (command==commands.end()) return false;
++    auto pipeline=pipelines.find(command->second.compute);
++    if (pipeline==pipelines.end() || pipeline->second->hash!=suspect_shader) return false;
++    const unsigned mode=indirect_mode();
++    if (!mode) return false;
++    auto native=tu_cmd_buffer_from_handle(cb);
++    if (native->vk.level!=VK_COMMAND_BUFFER_LEVEL_PRIMARY || native->state.pass ||
++        (native->usage_flags&VK_COMMAND_BUFFER_USAGE_SIMULTANEOUS_USE_BIT) ||
++        (native->vk.pool->flags&VK_COMMAND_POOL_CREATE_PROTECTED_BIT) ||
++        strcmp(native->device->instance->knl->name,"kgsl") ||
++        static_cast<uint32_t>(native->device->physical_device->dev_id.chip_id)!=0x07030002u)
++        return false;
++    if (!command->second.indirect_snapshot) {
++        Region range=region_of({key(b),offset,12,0});
++        if (range.memory) {
++            // Retain only recent commands that plausibly wrote the exact
++            // argument window via a transfer. A compute writer may not
++            // have a trackable descriptor expression.
++            static unsigned history_logs;
++            if (history_logs<4) {
++                ++history_logs;
++                const auto first=history_serial>=history.size() ? history_serial-history.size()+1 : 1;
++                unsigned found=0;
++                for (auto n=history_serial;n>=first && found<4;--n) {
++                    const auto &entry=history[n%history.size()];
++                    if (entry.event.serial!=n || !strcmp(entry.event.op,"buffer-barrier")) continue;
++                    const auto &write=!strcmp(entry.event.op,"copy") ? entry.destination : entry.source;
++                    if (!overlap(range,write)) continue;
++                    ++found;
++                    log("indirect-transfer writer=%s cmd=%" PRIx64 " order=%" PRIu64
++                        " memory_offset=%" PRIu64 " size=%" PRIu64,
++                        entry.event.op,entry.event.cmd,entry.order,write.offset,write.size);
++                }
++            }
++            snapshot_before_dispatch(cb,command->second,range,true);
++        }
++    }
++    if (mode==2) {
++        static unsigned skipped;
++        if (skipped<24) {
++            ++skipped;
++            log("ablation-suspect spv=%016" PRIx64 " cmd=%" PRIx64 " offset=%" PRIu64 " sampled=%u",
++                suspect_shader,key(cb),offset,command->second.indirect_snapshot!=0);
++        }
++        return true;
++    }
++    return false;
++}
++
++VKFN(void, CmdDispatchIndirect,VkCommandBuffer c,VkBuffer b,VkDeviceSize o)
++{
++    NEXT(CmdDispatchIndirect,c);
++    {
++        LOCK;
++        static unsigned reports=0;
++        auto command=commands.find(key(c));
++        if (command!=commands.end() && reports<16) {
++            auto pipeline=pipelines.find(command->second.compute);
++            if (pipeline!=pipelines.end() && pipeline->second->hash==suspect_shader) {
++                ++reports;
++                auto buffer=buffers.find(key(b));
++                if (buffer!=buffers.end()) {
++                    const auto &info=buffer->second;
++                    bool in_range=o<=info.size && info.size-o>=12 && !(o&3);
++                    log("suspect-indirect cmd=%" PRIx64 " buffer=%" PRIx64 " va=%" PRIx64
++                        " offset=%" PRIu64 " size=%" PRIu64 " in_range=%u",
++                        key(c),key(b),info.address,o,info.size,in_range);
++                }
++            }
++        }
++    }
++    work(c,true,"dispatch-indirect");
++    if (!suspect_indirect_args(c,b,o)) next(c,b,o);
++}
++#define DRAW_INDIRECT(name) VKFN(void,name,VkCommandBuffer c,VkBuffer b,VkDeviceSize o,uint32_t n,uint32_t s) { \
++    NEXT(name,c); work(c,false,#name); next(c,b,o,n,s); }
++DRAW_INDIRECT(CmdDrawIndirect)
++DRAW_INDIRECT(CmdDrawIndexedIndirect)
++#define DRAW_COUNT(name) VKFN(void,name,VkCommandBuffer c,VkBuffer b,VkDeviceSize o,VkBuffer count,VkDeviceSize co,uint32_t n,uint32_t s) { \
++    NEXT(name,c); work(c,false,#name); next(c,b,o,count,co,n,s); }
++DRAW_COUNT(CmdDrawIndirectCount)
++DRAW_COUNT(CmdDrawIndirectCountKHR)
++DRAW_COUNT(CmdDrawIndexedIndirectCount)
++DRAW_COUNT(CmdDrawIndexedIndirectCountKHR)
++VKFN(void, CmdFillBuffer,VkCommandBuffer c,VkBuffer b,VkDeviceSize o,VkDeviceSize s,uint32_t value)
++{ NEXT(CmdFillBuffer,c); {LOCK; event("fill",key(c),key(b),0,o,value,s);} next(c,b,o,s,value); }
++VKFN(void, CmdCopyBuffer,VkCommandBuffer c,VkBuffer a,VkBuffer b,uint32_t n,const VkBufferCopy *r)
++{ NEXT(CmdCopyBuffer,c); {LOCK; for(uint32_t j=0;j<n;j++) event("copy",key(c),key(a),key(b),r[j].srcOffset,r[j].dstOffset,r[j].size);} next(c,a,b,n,r); }
++#define COPY2(name) VKFN(void,name,VkCommandBuffer c,const VkCopyBufferInfo2 *i) { \
++ NEXT(name,c); {LOCK; for(uint32_t j=0;j<i->regionCount;j++) { auto &r=i->pRegions[j]; event("copy",key(c),key(i->srcBuffer),key(i->dstBuffer),r.srcOffset,r.dstOffset,r.size); }}next(c,i); }
++COPY2(CmdCopyBuffer2)
++COPY2(CmdCopyBuffer2KHR)
++static void barriers(VkCommandBuffer c,const VkDependencyInfo *i)
++{
++    LOCK;
++    for (uint32_t j=0;j<i->bufferMemoryBarrierCount;j++) {
++        const auto &b=i->pBufferMemoryBarriers[j];
++        event("buffer-barrier",key(c),key(b.buffer),0,b.offset,0,b.size,
++              b.srcStageMask,b.dstStageMask,b.srcAccessMask,b.dstAccessMask);
++    }
++    auto cmd=commands.find(key(c));
++    if (cmd==commands.end()) return;
++    for (uint32_t j=0;j<i->memoryBarrierCount;j++) {
++        const auto &b=i->pMemoryBarriers[j];
++        constexpr VkAccessFlags2 writes=VK_ACCESS_2_SHADER_WRITE_BIT |
++            VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT |
++            VK_ACCESS_2_MEMORY_WRITE_BIT | VK_ACCESS_2_HOST_WRITE_BIT;
++        constexpr VkAccessFlags2 uses=VK_ACCESS_2_SHADER_READ_BIT |
++            VK_ACCESS_2_SHADER_STORAGE_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT |
++            VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT | VK_ACCESS_2_MEMORY_READ_BIT |
++            VK_ACCESS_2_MEMORY_WRITE_BIT;
++        if (!(b.srcAccessMask&writes) || !(b.dstAccessMask&uses)) continue;
++        auto &s=cmd->second;
++        ++s.global_count;
++        s.last_global=++trace_order;
++        contract_add(s,{{},{},s.last_global,0,b.srcStageMask,b.dstStageMask,
++            b.srcAccessMask,b.dstAccessMask,"global"});
++        if (!s.first_global) s.first_global=s.last_global;
++        s.global_src_stages|=b.srcStageMask;
++        s.global_dst_stages|=b.dstStageMask;
++        s.global_src_access|=b.srcAccessMask;
++        s.global_dst_access|=b.dstAccessMask;
++    }
++}
++#define BARRIER2(name) VKFN(void,name,VkCommandBuffer c,const VkDependencyInfo *i) { NEXT(name,c); barriers(c,i);next(c,i); }
++BARRIER2(CmdPipelineBarrier2)
++BARRIER2(CmdPipelineBarrier2KHR)
++VKFN(void, CmdPipelineBarrier,VkCommandBuffer c,VkPipelineStageFlags a,VkPipelineStageFlags b,VkDependencyFlags f,uint32_t nm,const VkMemoryBarrier *m,uint32_t nb,const VkBufferMemoryBarrier *v,uint32_t ni,const VkImageMemoryBarrier *i)
++{
++    NEXT(CmdPipelineBarrier,c);
++    {
++        LOCK;
++        for(uint32_t j=0;j<nb;j++) {
++            event("buffer-barrier",key(c),key(v[j].buffer),0,v[j].srcAccessMask,v[j].dstAccessMask,v[j].size);
++            event("barrier-stages-offset",key(c),key(v[j].buffer),0,a,b,v[j].offset);
++        }
++        auto cmd=commands.find(key(c));
++        if(cmd!=commands.end() && cmd->second.matched)
++            for(uint32_t j=0;j<nm;j++) log("global-barrier cmd=%" PRIx64 " stages=%x/%x access=%x/%x",
++                key(c),a,b,m[j].srcAccessMask,m[j].dstAccessMask);
++    }
++    next(c,a,b,f,nm,m,nb,v,ni,i);
++}
++VKFN(VkResult, QueueSubmit2, VkQueue queue, uint32_t count, const VkSubmitInfo2 *submits, VkFence fence)
++{
++    NEXT(QueueSubmit2,queue);
++    {
++        LOCK;
++        for (uint32_t i=0; i<count; ++i) {
++            const auto &submit=submits[i];
++            bool relevant=false;
++            for (uint32_t j=0; j<submit.commandBufferInfoCount; ++j) {
++                auto cb=submit.pCommandBufferInfos[j].commandBuffer;
++                auto state=commands.find(key(cb));
++                if (state==commands.end() || !state->second.matched || sync_logs>=160) continue;
++                ++sync_logs;
++                const auto &s=state->second;
++                if (s.global_count)
++                    log("sync-summary cmd=%" PRIx64 " count=%u first_order=%" PRIu64 " last_order=%" PRIu64 " stages=%" PRIx64 "/%" PRIx64
++                        " access=%" PRIx64 "/%" PRIx64,key(cb),s.global_count,s.first_global,s.last_global,s.global_src_stages,
++                        s.global_dst_stages,s.global_src_access,s.global_dst_access);
++                relevant=true;
++                log("submit queue=%" PRIx64 " cmd=%" PRIx64 " batch=%u fence=%" PRIx64,
++                    key(queue),key(cb),i,key(fence));
++            }
++            if (!relevant) continue;
++            for (const bool wait : {true,false}) {
++                auto n=wait ? submit.waitSemaphoreInfoCount : submit.signalSemaphoreInfoCount;
++                auto values=wait ? submit.pWaitSemaphoreInfos : submit.pSignalSemaphoreInfos;
++                for (uint32_t j=0; j<n && sync_logs<160; ++j,++sync_logs)
++                    log("submit-sync queue=%" PRIx64 " batch=%u %s=%" PRIx64 " value=%" PRIu64 " stages=%" PRIx64,
++                        key(queue),i,wait ? "wait" : "signal",key(values[j].semaphore),values[j].value,values[j].stageMask);
++            }
++        }
++    }
++    return next(queue,count,submits,fence);
++}
++VKFN(void, CmdUpdateBuffer, VkCommandBuffer c, VkBuffer b, VkDeviceSize off, VkDeviceSize size, const void *data)
++{
++    NEXT(CmdUpdateBuffer,c);
++    { LOCK; event("update",key(c),key(b),0,off,0,size); }
++    next(c,b,off,size,data);
++}
++void tu_re9_visibility_install(tu_device *device)
++{
++    if (!re9_gameplay_trace_enabled()) {
++        log("EXP21 GAMEPLAY ACTIVE gpu=%s trace=off",device->physical_device->name);
++        return;
++    }
++    LOCK;
++    auto &table=device->vk.dispatch_table;
++    originals.emplace(&device->vk,table);
++    table.DestroyDevice=trace_destroy;
++#define HOOK(field, name) if (table.field) table.field=layer_##name
++    HOOK(CreateShaderModule, CreateShaderModule);
++    HOOK(DestroyShaderModule, DestroyShaderModule);
++    HOOK(GetShaderModuleIdentifierEXT, GetShaderModuleIdentifierEXT);
++    HOOK(GetShaderModuleCreateInfoIdentifierEXT, GetShaderModuleCreateInfoIdentifierEXT);
++    HOOK(CreateComputePipelines, CreateComputePipelines);
++    HOOK(CreateGraphicsPipelines, CreateGraphicsPipelines);
++    HOOK(DestroyPipeline, DestroyPipeline);
++    HOOK(CreateBuffer, CreateBuffer);
++    HOOK(DestroyBuffer, DestroyBuffer);
++    HOOK(BindBufferMemory, BindBufferMemory);
++    HOOK(AllocateMemory, AllocateMemory);
++    HOOK(FreeMemory, FreeMemory);
++    HOOK(MapMemory, MapMemory);
++    HOOK(UnmapMemory, UnmapMemory);
++    HOOK(GetDescriptorEXT, GetDescriptorEXT);
++    HOOK(UpdateDescriptorSets, UpdateDescriptorSets);
++    HOOK(BeginCommandBuffer, BeginCommandBuffer);
++    HOOK(FreeCommandBuffers, FreeCommandBuffers);
++    HOOK(CmdBindPipeline, CmdBindPipeline);
++    HOOK(CmdBindDescriptorSets2, CmdBindDescriptorSets2);
++    HOOK(CmdSetDescriptorBufferOffsets2EXT, CmdSetDescriptorBufferOffsets2EXT);
++    HOOK(CmdPushConstants2, CmdPushConstants2);
++    HOOK(CmdDispatchBase, CmdDispatchBase);
++    if (contract_enabled()) HOOK(CmdDispatch, CmdDispatch);
++    HOOK(CmdBindResourceHeapEXT, CmdBindResourceHeapEXT);
++    HOOK(CmdDraw, CmdDraw);
++    HOOK(CmdDrawIndexed, CmdDrawIndexed);
++    HOOK(CmdDispatchIndirect, CmdDispatchIndirect);
++    HOOK(CmdFillBuffer, CmdFillBuffer);
++    HOOK(QueueSubmit2, QueueSubmit2);
++    HOOK(CmdUpdateBuffer, CmdUpdateBuffer);
++    HOOK(BindBufferMemory2, BindBufferMemory2);
++    HOOK(GetBufferDeviceAddress, GetBufferDeviceAddress);
++    HOOK(MapMemory2KHR, MapMemory2KHR);
++    HOOK(UnmapMemory2KHR, UnmapMemory2KHR);
++    HOOK(CmdDrawIndirect, CmdDrawIndirect);
++    HOOK(CmdDrawIndexedIndirect, CmdDrawIndexedIndirect);
++    HOOK(CmdDrawIndirectCount, CmdDrawIndirectCount);
++    HOOK(CmdDrawIndexedIndirectCount, CmdDrawIndexedIndirectCount);
++    HOOK(CmdCopyBuffer2, CmdCopyBuffer2);
++    HOOK(CmdPipelineBarrier2, CmdPipelineBarrier2);
++#undef HOOK
++    if (contract_enabled())
++        __android_log_print(ANDROID_LOG_INFO,"RE9CONTRACT","capture=active umax=off pid=%d",getpid());
++    log("EXP20 ACTIVE pid=%d gpu=%s descriptor_buffer=%u native_descriptor_heap=%u mode=%s shader_mode=%u indirect_mode=%u",
++        getpid(),device->physical_device->name,
++        device->vk.enabled_extensions.EXT_descriptor_buffer,
++        device->vk.enabled_extensions.EXT_descriptor_heap,skip_visibility()?"skip-viscopy":"readback",tu_re9_repair_mode(),indirect_mode());
++}
++
++void tu_re9_visibility_fill(VkCommandBuffer cb, VkDeviceAddress address,
++                            VkDeviceSize size, uint32_t value)
++{
++    if (!re9_gameplay_trace_enabled()) return;
++    LOCK;
++    uint64_t buffer=buffer_at(address);
++    if (buffer)
++        event("fill-address",key(cb),buffer,0,address,value,size);
++}
+diff --git a/src/util/u_gralloc/u_gralloc_fallback.c b/src/util/u_gralloc/u_gralloc_fallback.c
+index 44fb32d8cfd5caf3127ac3cb6bc86f18917df596..8db9976b24407d98467457f2e7847010d64a950c 100644
+--- a/src/util/u_gralloc/u_gralloc_fallback.c
++++ b/src/util/u_gralloc/u_gralloc_fallback.c
+@@ -62,7 +62,7 @@ fallback_gralloc_get_yuv_info(struct u_gralloc *gralloc,
+    }
+ 
+    memset(&ycbcr, 0, sizeof(ycbcr));
+-   ret = gr_mod->lock_ycbcr(gr_mod, hnd->handle, 0, 0, 0, 0, 0, &ycbcr);
++   ret = gr_mod->lock_ycbcr(gr_mod, (void *)hnd->handle, 0, 0, 0, 0, 0, &ycbcr);
+    if (ret) {
+       /* HACK: See native_window_buffer_get_buffer_info() and
+        * https://issuetracker.google.com/32077885.*/
+@@ -72,7 +72,7 @@ fallback_gralloc_get_yuv_info(struct u_gralloc *gralloc,
+       mesa_logw("gralloc->lock_ycbcr failed: %d", ret);
+       return -EINVAL;
+    }
+-   gr_mod->unlock(gr_mod, hnd->handle);
++   gr_mod->unlock(gr_mod, (void *)hnd->handle);
+ 
+    ret = bufferinfo_from_ycbcr(&ycbcr, hnd, out);
+    if (ret)
+diff --git a/src/vulkan/runtime/vk_android.c b/src/vulkan/runtime/vk_android.c
+index 32ff550d88f17cec306f316f61d7793725c8d840..008ebfc7e67c76149cb89d0602f6ee2ea6a88a08 100644
+--- a/src/vulkan/runtime/vk_android.c
++++ b/src/vulkan/runtime/vk_android.c
+@@ -214,9 +214,9 @@ vk_android_import_anb_memory(struct vk_device *device,
+                              const VkNativeBufferANDROID *anb,
+                              const VkAllocationCallbacks *alloc)
+ {
+-   assert(anb && anb->handle && anb->handle->numFds > 0);
++   assert(anb && anb->handle && ((const native_handle_t *)anb->handle)->numFds > 0);
+ 
+-   int dma_buf_fd = anb->handle->data[0];
++   int dma_buf_fd = ((const native_handle_t *)anb->handle)->data[0];
+ 
+    /* Query image memory requirements for size and supported memory types */
+    VkMemoryRequirements mem_reqs;

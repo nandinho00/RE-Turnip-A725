@@ -1,0 +1,132 @@
+diff --git b/src/freedreno/vulkan/tu_device.h a/src/freedreno/vulkan/tu_device.h
+index ba4efa39..533a2008 100644
+--- b/src/freedreno/vulkan/tu_device.h
++++ a/src/freedreno/vulkan/tu_device.h
+@@ -527,6 +527,57 @@ struct TU_TESS<chip_range(CHIP >= A8XX)> {
+ void tu_re9_visibility_install(struct tu_device *device);
+ void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
+ 
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
++void tu_re9_visibility_install(struct tu_device *device);
++void tu_re9_visibility_fill(VkCommandBuffer, VkDeviceAddress, VkDeviceSize, uint32_t);
++
+ void tu_re9_readback_submit(struct tu_queue *,const struct vk_queue_submit *,bool);
+ void tu_re9_poll_indirect(struct tu_queue *);
+ unsigned tu_re9_repair_mode();
+diff --git b/src/freedreno/vulkan/tu_knl_kgsl.cc a/src/freedreno/vulkan/tu_knl_kgsl.cc
+index 09344401..d58b7a1c 100644
+--- b/src/freedreno/vulkan/tu_knl_kgsl.cc
++++ a/src/freedreno/vulkan/tu_knl_kgsl.cc
+@@ -8,6 +8,10 @@
+ #include <android/log.h>
+ #include <sys/system_properties.h>
+ #include <unistd.h>
++#include <atomic>
++#include <new>
++#include <android/log.h>
++#include <unistd.h>
+ #include <errno.h>
+ #include <fcntl.h>
+ #include <linux/dma-heap.h>
+@@ -1036,6 +1040,11 @@ kgsl_timestamp_error(
+       if (error!=ENOENT) re9_log_fault_report(device,context_id);
+    }
+ 
++   if (error==EDEADLK || error==EPROTO || error==ENOENT)
++      __android_log_print(ANDROID_LOG_ERROR,"RE9KGSL",
++                          "timestamp-failure ctx=%u target=%u op=%s errno=%d",
++                          context_id,timestamp,operation,error);
++
+    /* - EPROTO - Device faulted since the last check;
+     * - ENOENT - Context has been detached.
+     */
+diff --git b/src/freedreno/vulkan/tu_pipeline.cc a/src/freedreno/vulkan/tu_pipeline.cc
+index b2c704c0..0d4aa4c0 100644
+--- b/src/freedreno/vulkan/tu_pipeline.cc
++++ a/src/freedreno/vulkan/tu_pipeline.cc
+@@ -27,6 +27,7 @@
+ #include <atomic>
+ #include "freedreno/isa/ir3-isa.h"
+ #include "isa/isa.h"
++#include <android/log.h>
+ #include "tu_cmd_buffer.h"
+ #include "tu_cs.h"
+ #include "tu_device.h"
+@@ -5091,6 +5092,30 @@ tu_compute_pipeline_create(VkDevice device,
+             "nir original=%016llx ssbo_load64=%u atomic_rmw64=%u atomic_deref64=%u",
+             (unsigned long long)re9_original,loads64,atomics64,deref_atomic_load64);
+       }
++      if (re9_audit && nir) {
++         unsigned atomics64=0, loads64=0;
++         nir_foreach_function_impl(impl,nir) {
++            nir_foreach_block(block,impl) {
++               nir_foreach_instr(instr,block) {
++                  if (instr->type!=nir_instr_type_intrinsic) continue;
++                  auto intr=nir_instr_as_intrinsic(instr);
++                  switch (intr->intrinsic) {
++                  case nir_intrinsic_load_ssbo: loads64+=intr->def.bit_size==64; break;
++                  case nir_intrinsic_ssbo_atomic:
++                  case nir_intrinsic_ssbo_atomic_swap:
++                  case nir_intrinsic_global_atomic:
++                  case nir_intrinsic_global_atomic_swap:
++                     atomics64+=intr->def.bit_size==64;
++                     break;
++                  default: break;
++                  }
++               }
++            }
++         }
++         __android_log_print(ANDROID_LOG_INFO,"RE9EXP20",
++            "nir original=%016llx ssbo_load64=%u atomic_rmw64=%u",
++            (unsigned long long)re9_original,loads64,atomics64);
++      }
+       struct tu_shader_info info = {};
+       tu_lower_nir(dev, nir, &key, &ir3_key, &info);
+       result = tu_shader_create(dev, &shader, nir, &key, &info, &ir3_key,

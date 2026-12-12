@@ -1,0 +1,20 @@
+[options]
+buildtype = release
+prefix = /workspace/RE-Turnip-A725/turnip_workdir/install
+libdir = lib
+strip = true
+platforms = android
+video-codecs = 
+platform-sdk-version = 36
+android-stub = true
+gallium-drivers = 
+vulkan-drivers = freedreno
+vulkan-beta = true
+freedreno-kmds = kgsl
+egl = disabled
+android-libbacktrace = disabled
+
+[properties]
+cross_file = ['/workspace/RE-Turnip-A725/turnip_workdir/mesa/android-aarch64.txt']
+native_file = ['/workspace/RE-Turnip-A725/turnip_workdir/mesa/native.txt']
+

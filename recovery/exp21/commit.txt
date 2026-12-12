@@ -1,0 +1,24 @@
+tree 096de97e59922b39b0e7b6d6dec58d0a3a8dc7df
+parent 50cbad92b90341baaa4517582c4f2cf6ddc347c6
+author Danylo Piliaiev <dpiliaiev@igalia.com> 1793808784 +0100
+committer Marge Bot <marge-bot@fdo.invalid> 1794261402 +0000
+
+tu: WFI before reading registers that were just written
+
+The implied wait of CP_REG_RMW, CP_REG_TO_MEM, and CP_REG_TO_SCRATCH
+do not wait for idle (they do that only on A750's firmware). A register
+read can then return the value from before the write. This was seen on a650
+(CP_REG_RMW) and on A8XX (all read packets).
+
+Add a WFI before the reads in store_3d_blit,
+vkCmdBeginTransformFeedbackEXT, and on A8XX for unaligned indirect
+dispatch.
+
+On A8XX fixes:
+```
+ dEQP-VK.pipeline.*.multisample.*
+```
+
+Assisted-by: LLM
+Signed-off-by: Danylo Piliaiev <dpiliaiev@igalia.com>
+Part-of: <https://gitlab.freedesktop.org/mesa/mesa/-/merge_requests/45937>
