@@ -105,3 +105,27 @@ Comparação pendente com EXP21 original, mesmo NX02v1, fresh e ambos os
 skips. Evitar alternar FD_DEV_FEATURES no mesmo pacote sem isolar caches.
 As três chaves estão no parser gerado, mas não há inclusão explícita
 delas no UUID do cache em tu_device_get_cache_uuid.
+
+## EXP21 original com NX02v1, 17h59
+
+O jogador recuperou o gameplay, com menu sem renderização e ausência
+de personagens e da maior parte do cenário. Ambos os hashes têm 16
+registros skip=1, override=1 wave=64. Os 26 retornos amostrados foram
+vr=0. Sem perda de dispositivo ou erro Scudo nos anexos. O SURFACE_LOST
+na linha 3036 do Wine aparece após a desconexão X11 na 3029.
+
+A comparação com 17h40 não isolou o driver. Nas linhas 2 a 5 do VKD3D
+original há spirv-size=0 identifier-size=32 para ambos, sem fresh compile.
+Na MR45752 houve SPIR-V de 36520 e 35828 bytes com identifier-size=0.
+O caminho fresh também requer bytecode disponível e hash reconhecido.
+Não se pode deduzir a variável definida apenas da ausência da mensagem.
+Os 18 avisos de blend inteiro aparecem nos dois testes.
+
+As 32 associações usam o mesmo VkBuffer, com 30 no offset 184320
+e duas no 249856, uma por hash. A distância de 65536 bytes supera
+o range de 2064. As regiões amostradas não se sobrepõem. Os 24 fills
+registrados cobrem a primeira região. A cota impede concluir algo sobre
+a inicialização da segunda. Nenhum skip comprova execução.
+
+Controle sugerido na MR45752 com ambos os skips, NX02v1, sem forçar fresh,
+sem apagar caches. Conferir os identificadores antes de comparar.
