@@ -110,3 +110,5 @@ See NX02.md. No confirmed fix or change to the baseline.
 [Port de três correções IR3 para a EXP21](MR45752/README.md). NX02v1 inalterado. Primeiro ensaio Shadow ignorado e Cluster permitido. Validação física pendente.
 
 MR45752 com NX02v1, Cluster permitido e Shadow ignorado. Travamento pré-menu relatado, duas esperas -4, OOM explícito em um log Wine. [Análise](MR45752/README.md#resultado-físico-informado-em-12122026).
+
+MR45752, controle 17h40. Ambos os skips confirmados, espera 68828 perdida e erro Scudo. [Resultados](MR45752/README.md).

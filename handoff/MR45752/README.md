@@ -83,3 +83,25 @@ pareamento definitivo dos arquivos e atribuição a uma quirk específica.
 
 Controle proposto com o mesmo pacote, fresh mantido e apenas
 VKD3D_RE9_SKIP_SUSPECT2 alterado para 1. Sem fullsync ou dumps.
+
+## Controle com os dois skips, Wine 17h40
+
+NX02v1 registrou fresh compile para ambos, 15 amostras skip=1 por hash e
+nenhum skip=0. A primeira espera perdida foi na linha 98, alvo 68828.
+Últimos registros Shadow 60288 e Cluster 60284, ambos omitidos. Entre os
+retornos amostrados, 20 foram aceitos e 8 retornaram -4, o primeiro destes
+na linha 131, submit 60291. As mensagens de listas pendentes começam
+na linha 163 e chegam a 446. O erro também ocorre sem os dois dispatches
+observados. Isso não identifica o trabalho que causou a perda.
+
+Wine registra a consulta de perda do dispositivo na linha 850, OUT_OF_DATE
+na 851, pressão Scudo na 852 e erro de mapeamento por falta de memória
+na 854. Sem relógio compartilhado. As imagens mostram blocos azuis e
+brancos nas primeiras tentativas, com 10,28 e 10,63 de 10,90 GB usados.
+O relato inclui menu corrompido e congelamento no carregamento. Não há
+vínculo inequívoco de cada imagem a uma execução do log.
+
+Comparação pendente com EXP21 original, mesmo NX02v1, fresh e ambos os
+skips. Evitar alternar FD_DEV_FEATURES no mesmo pacote sem isolar caches.
+As três chaves estão no parser gerado, mas não há inclusão explícita
+delas no UUID do cache em tu_device_get_cache_uuid.
