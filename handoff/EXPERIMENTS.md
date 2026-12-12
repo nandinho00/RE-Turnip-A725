@@ -94,3 +94,9 @@ on R09. CPU-only metadata at ExecuteCommandLists and bounded queue
 correlation. [Evidence review and limits](NX02.md#follow-up--selective-cpu-observation-nx02v1).
 Host-tested, WCP built and download verified. Hardware pending. Only
 suspect 2 released in the proposed run. No SSBO fix or driver change.
+
+## NX02v1 — physical capture received
+[Results](NX02.md#nx02v1--tester-capture-on-poco-f5-2026-12-12-1635).
+26/26 sampled CPU bindings mapped the full queue. Cluster allowed, shadow
+skipped. Full zero fills observed as commands. First timeline loss at
+57436, responsible submission and relation to shutdown unresolved.
