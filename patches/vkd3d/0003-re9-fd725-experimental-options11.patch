@@ -1,0 +1,25 @@
+--- a/libs/vkd3d/device.c
++++ b/libs/vkd3d/device.c
+@@ -5273,6 +5273,22 @@
+ 
+             *data = device->d3d12_caps.options11;
+ 
++            /* Opt out without changing any of the device's real capabilities. */
++            if (!data->AtomicInt64OnDescriptorHeapResourceSupported &&
++                    device->device_info.properties2.properties.vendorID == 0x5143 &&
++                    device->device_info.properties2.properties.deviceID == 0x07030002 &&
++                    device->device_info.vulkan_1_2_properties.driverID == VK_DRIVER_ID_MESA_TURNIP)
++            {
++                char program[VKD3D_PATH_MAX], disabled[8];
++                if (vkd3d_get_program_name(program) && !ascii_strcasecmp(program, "re9.exe") &&
++                        !(vkd3d_get_env_var("VKD3D_RE9_DISABLE_EXPERIMENT", disabled, sizeof(disabled)) &&
++                        !strcmp(disabled, "1")))
++                {
++                    WARN("RE9 experimental OPTIONS11 override without Atomic64 support.\n");
++                    data->AtomicInt64OnDescriptorHeapResourceSupported = TRUE;
++                }
++            }
++
+             TRACE("AtomicInt64 on descriptor heap resource supported %u.\n", data->AtomicInt64OnDescriptorHeapResourceSupported);
+             return S_OK;
+         }

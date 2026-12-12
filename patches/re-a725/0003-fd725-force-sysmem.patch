@@ -1,0 +1,18 @@
+diff --git a/src/freedreno/vulkan/tu_cmd_buffer.cc b/src/freedreno/vulkan/tu_cmd_buffer.cc
+index 89cc31c..7d96512 100644
+--- a/src/freedreno/vulkan/tu_cmd_buffer.cc
++++ b/src/freedreno/vulkan/tu_cmd_buffer.cc
+@@ -1425,6 +1425,13 @@ use_sysmem_rendering(struct tu_cmd_buffer *cmd,
+       return true;
+    }
+ 
++   /* Isolate the GMEM render and tile resolve path on FD725. */
++   if (static_cast<uint32_t>(cmd->device->physical_device->dev_id.chip_id) ==
++       0x07030002u) {
++      cmd->state.rp.force_render_mode_reason = "FD725 sysmem experiment";
++      return true;
++   }
++
+    /* can't fit attachments into gmem */
+    if (!cmd->state.tiling->possible) {
+       cmd->state.rp.force_render_mode_reason = "Can't fit attachments into gmem";

@@ -1,0 +1,172 @@
+--- a/libs/vkd3d/vkd3d_private.h
++++ b/libs/vkd3d/vkd3d_private.h
+@@ -411,7 +411,7 @@
+ };
+ 
+ const char *vkd3d_get_rtas_kind_string(enum vkd3d_rtas_kind rtas_kind);
+-void vkd3d_va_map_insert(struct vkd3d_va_map *va_map, struct vkd3d_unique_resource *resource);
++bool vkd3d_va_map_insert(struct vkd3d_va_map *va_map, struct vkd3d_unique_resource *resource);
+ void vkd3d_va_map_remove(struct vkd3d_va_map *va_map, const struct vkd3d_unique_resource *resource);
+ const struct vkd3d_unique_resource *vkd3d_va_map_deref(struct vkd3d_va_map *va_map, VkDeviceAddress va);
+ void vkd3d_va_map_try_read_rtas(struct vkd3d_va_map *va_map,
+--- a/libs/vkd3d/va_map.c
++++ b/libs/vkd3d/va_map.c
+@@ -63,6 +63,8 @@
+         {
+             void *orig;
+             tree = vkd3d_calloc(1, sizeof(*tree));
++            if (!tree)
++                return NULL;
+             orig = vkd3d_atomic_ptr_compare_exchange(tree_ptr, NULL, tree, vkd3d_memory_order_release, vkd3d_memory_order_acquire);
+ 
+             if (orig)
+@@ -123,7 +125,7 @@
+     return resource;
+ }
+ 
+-void vkd3d_va_map_insert(struct vkd3d_va_map *va_map, struct vkd3d_unique_resource *resource)
++bool vkd3d_va_map_insert(struct vkd3d_va_map *va_map, struct vkd3d_unique_resource *resource)
+ {
+     VkDeviceAddress block_va, min_va, max_va;
+     struct vkd3d_va_block *block;
+@@ -135,9 +137,15 @@
+         max_va = resource->va + resource->size;
+         block_va = min_va & ~VKD3D_VA_LO_MASK;
+ 
++        /* Allocate all tree nodes before making any part of the resource visible. */
++        for (; block_va < max_va; block_va += VKD3D_VA_BLOCK_SIZE)
++            if (!vkd3d_va_map_get_block(va_map, block_va))
++                return false;
++
++        block_va = min_va & ~VKD3D_VA_LO_MASK;
+         while (block_va < max_va)
+         {
+-            block = vkd3d_va_map_get_block(va_map, block_va);
++            block = vkd3d_va_map_find_block(va_map, block_va);
+ 
+             if (block_va < min_va)
+             {
+@@ -159,8 +167,12 @@
+ 
+         if (!vkd3d_va_map_find_small_entry(va_map, resource->va, &index))
+         {
+-            vkd3d_array_reserve((void**)&va_map->small_entries, &va_map->small_entries_size,
+-                    va_map->small_entries_count + 1, sizeof(*va_map->small_entries));
++            if (!vkd3d_array_reserve((void**)&va_map->small_entries, &va_map->small_entries_size,
++                    va_map->small_entries_count + 1, sizeof(*va_map->small_entries)))
++            {
++                pthread_mutex_unlock(&va_map->mutex);
++                return false;
++            }
+ 
+             memmove(&va_map->small_entries[index + 1], &va_map->small_entries[index],
+                     sizeof(*va_map->small_entries) * (va_map->small_entries_count - index));
+@@ -171,6 +183,7 @@
+ 
+         pthread_mutex_unlock(&va_map->mutex);
+     }
++    return true;
+ }
+ 
+ void vkd3d_va_map_remove(struct vkd3d_va_map *va_map, const struct vkd3d_unique_resource *resource)
+@@ -187,7 +200,12 @@
+ 
+         while (block_va < max_va)
+         {
+-            block = vkd3d_va_map_get_block(va_map, block_va);
++            block = vkd3d_va_map_find_block(va_map, block_va);
++            if (!block)
++            {
++                block_va += VKD3D_VA_BLOCK_SIZE;
++                continue;
++            }
+ 
+             if (vkd3d_atomic_ptr_load_explicit(&block->l.resource, vkd3d_memory_order_relaxed) == resource)
+             {
+--- a/libs/vkd3d/memory.c
++++ b/libs/vkd3d/memory.c
+@@ -1251,8 +1251,13 @@
+     }
+ 
+     /* Internal scratch buffers are not visible to application so we never have to map it back to VkBuffer. */
+-    if (!(allocation->flags & VKD3D_ALLOCATION_FLAG_INTERNAL_SCRATCH))
+-        vkd3d_va_map_insert(&allocator->va_map, &allocation->resource);
++    if (!(allocation->flags & VKD3D_ALLOCATION_FLAG_INTERNAL_SCRATCH) &&
++            !vkd3d_va_map_insert(&allocator->va_map, &allocation->resource))
++    {
++        ERR("Failed to register allocation GPU address.\n");
++        allocation->resource.va = 0;
++        return E_OUTOFMEMORY;
++    }
+     return S_OK;
+ }
+ 
+@@ -1655,7 +1660,7 @@
+             if (FAILED(hr = vkd3d_allocation_assign_gpu_address(allocation, device, allocator)))
+             {
+                 vkd3d_memory_allocation_free(allocation, device, allocator);
+-                return hresult_from_vk_result(vr);
++                return hr;
+             }
+ 
+             if (padded_bda)
+--- a/libs/vkd3d/resource.c
++++ b/libs/vkd3d/resource.c
+@@ -4850,10 +4850,17 @@
+         if (!object->res.va)
+         {
+             ERR("Failed to get VA for sparse resource.\n");
+-            return E_FAIL;
+-        }
+-
+-        vkd3d_va_map_insert(&device->memory_allocator.va_map, &object->res);
++            hr = E_FAIL;
++            goto fail;
++        }
++
++        if (!vkd3d_va_map_insert(&device->memory_allocator.va_map, &object->res))
++        {
++            ERR("Failed to register sparse resource GPU address.\n");
++            object->res.va = 0;
++            hr = E_OUTOFMEMORY;
++            goto fail;
++        }
+     }
+ 
+     if (VKD3D_CONFIG_FLAG_IS_SET(DEBUG_UTILS))
+--- a/libs/vkd3d/command.c
++++ b/libs/vkd3d/command.c
+@@ -15182,8 +15182,13 @@
+             }
+             else
+             {
++                static uint32_t missing_vbo_count;
++                uint32_t count = vkd3d_atomic_uint32_increment(&missing_vbo_count, vkd3d_memory_order_relaxed);
+                 invalid_va = true;
+-                FIXME("Attempting to bind a VBO VA that does not exist, binding NULL VA ...\n");
++                if (count <= 32 || !(count & (count - 1)))
++                    FIXME("RE9Exp02 unmapped VBO count=%u va=%#"PRIx64" bytes=%u stride=%u slot=%u device=%p.\n",
++                            count, views[i].BufferLocation, views[i].SizeInBytes, views[i].StrideInBytes,
++                            start_slot + i, list->device);
+             }
+         }
+         else
+--- a/libs/vkd3d/device.c
++++ b/libs/vkd3d/device.c
+@@ -703,6 +703,7 @@
+     else
+         INFO("vkd3d-proton - build: %015"PRIx64".\n", vkd3d_build);
+ 
++    INFO("RE9Exp02-x64-VA01 compatibility build.\n");
+     if (vkd3d_get_program_name(application_name))
+         application_info.pApplicationName = application_name;
+ 
+@@ -5284,7 +5285,7 @@
+                         !(vkd3d_get_env_var("VKD3D_RE9_DISABLE_EXPERIMENT", disabled, sizeof(disabled)) &&
+                         !strcmp(disabled, "1")))
+                 {
+-                    WARN("RE9 experimental OPTIONS11 override without Atomic64 support.\n");
++                    INFO("RE9 experimental OPTIONS11 override ACTIVE (RE9Exp02-x64-VA01); no Atomic64 emulation.\n");
+                     data->AtomicInt64OnDescriptorHeapResourceSupported = TRUE;
+                 }
+             }

@@ -191,8 +191,8 @@ from pathlib import Path
 commit, header_version, min_api, output = sys.argv[1:]
 meta = {
     "schemaVersion": 1,
-    "name": "RE-Turnip A725 EXP06 Banner Revision",
-    "description": f"Mesa {commit}; Banner Mesa revision; native capabilities; diagnostic baseline",
+    "name": "RE-Turnip A725 EXP10 Cache Sync",
+    "description": f"Mesa {commit}; NIR FP16 fix and FD725 conservative cache flushes",
     "author": "StevenMXZ",
     "packageVersion": "1",
     "vendor": "Mesa",
@@ -216,7 +216,8 @@ main() {
     cd "$WORKDIR/mesa"
 
     log "Mesa: $(git rev-parse HEAD)"
-    # EXP06: preserve upstream Banner revision; no artificial feature exposure.
+    apply_patch re-a725/0001-nir-fix-fp16-ffma-constant-folding.patch
+    apply_patch re-a725/0004-fd725-conservative-cache-flushes.patch
     apply_android_ndk_fixes
     build_android
     package_driver

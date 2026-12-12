@@ -1,0 +1,640 @@
+diff --git a/libs/vkd3d/command.c b/libs/vkd3d/command.c
+index c97af6a..5afe702 100644
+--- a/libs/vkd3d/command.c
++++ b/libs/vkd3d/command.c
+@@ -24,6 +24,7 @@
+ #include "vkd3d_swapchain_factory.h"
+ #include "vkd3d_descriptor_debug.h"
+ #include "vkd3d_timestamp_profiler.h"
++#include "re9_trace.h"
+ #ifdef VKD3D_ENABLE_RENDERDOC
+ #include "vkd3d_renderdoc.h"
+ #endif
+@@ -3369,8 +3370,13 @@ uint32_t d3d12_command_allocator_allocate_meta_index(
+         return index;
+     }
+ 
+-    vkd3d_array_reserve((void**)&allocator->meta_allocs, &allocator->meta_allocs_size,
+-            allocator->meta_allocs_count + 1, sizeof(*allocator->meta_allocs));
++    if (!vkd3d_array_reserve((void**)&allocator->meta_allocs, &allocator->meta_allocs_size,
++            allocator->meta_allocs_count + 1, sizeof(*allocator->meta_allocs)))
++    {
++        d3d12_descriptor_heap_free_meta_index(heap, index);
++        WARN("Failed to track meta descriptor allocation, using fallback.\n");
++        return UINT32_MAX;
++    }
+     allocator->meta_allocs[allocator->meta_allocs_count].heap = heap;
+     allocator->meta_allocs[allocator->meta_allocs_count].index = index;
+     allocator->meta_allocs_count++;
+@@ -7191,6 +7197,8 @@ static void d3d12_command_list_reset_api_state(struct d3d12_command_list *list,
+     memset(list->so_counter_buffer_offsets, 0, sizeof(list->so_counter_buffer_offsets));
+ 
+     list->cbv_srv_uav_descriptors_view = NULL;
++    list->re9_descriptor_count = 0;
++    list->re9_trace_matched = false;
+     list->vrs_image = NULL;
+ 
+     ID3D12GraphicsCommandList10_SetPipelineState(iface, initial_pipeline_state);
+@@ -9153,6 +9161,7 @@ static void STDMETHODCALLTYPE d3d12_command_list_DrawInstanced(d3d12_command_lis
+             iface, vertex_count_per_instance, instance_count,
+             start_vertex_location, start_instance_location);
+ 
++    re9_trace_draw(list, "draw", false, vertex_count_per_instance, instance_count, start_vertex_location);
+     d3d12_command_list_flush_dgc_batch(list);
+ 
+     if (list->predication.fallback_enabled)
+@@ -9222,6 +9231,7 @@ static void STDMETHODCALLTYPE d3d12_command_list_DrawIndexedInstanced(d3d12_comm
+             iface, index_count_per_instance, instance_count, start_vertex_location,
+             base_vertex_location, start_instance_location);
+ 
++    re9_trace_draw(list, "draw-indexed", false, index_count_per_instance, instance_count, start_vertex_location);
+     d3d12_command_list_flush_dgc_batch(list);
+ 
+     if (!d3d12_command_list_update_index_buffer(list))
+@@ -9394,6 +9404,7 @@ static void STDMETHODCALLTYPE d3d12_command_list_Dispatch(d3d12_command_list_ifa
+ 
+     TRACE("iface %p, x %u, y %u, z %u.\n", iface, x, y, z);
+ 
++    re9_trace_draw(list, "dispatch", true, x, y, z);
+     d3d12_command_list_check_render_pass_validation(list, "Dispatch called within a render pass.\n", true);
+     d3d12_command_list_flush_dgc_batch(list);
+ 
+@@ -9481,6 +9492,7 @@ static void STDMETHODCALLTYPE d3d12_command_list_CopyBufferRegion(d3d12_command_
+     src_resource = impl_from_ID3D12Resource(src);
+     assert(d3d12_resource_is_buffer(src_resource));
+ 
++    re9_trace_event(list, "copy-buffer", dst_resource, src_resource, dst_offset, src_offset, byte_count, 0);
+     d3d12_command_list_track_resource_usage(list, dst_resource, true);
+     d3d12_command_list_track_resource_usage(list, src_resource, true);
+ 
+@@ -11275,6 +11287,7 @@ static void STDMETHODCALLTYPE d3d12_command_list_CopyResource(d3d12_command_list
+     dst_resource = impl_from_ID3D12Resource(dst);
+     src_resource = impl_from_ID3D12Resource(src);
+ 
++    re9_trace_event(list, "copy-resource", dst_resource, src_resource, 0, 0, dst_resource->desc.Width, 0);
+     if (list->type == D3D12_COMMAND_LIST_TYPE_COPY)
+     {
+         if (!(dst_resource->flags & VKD3D_RESOURCE_COPY_QUEUE_COMPATIBLE) ||
+@@ -14063,6 +14076,30 @@ static void STDMETHODCALLTYPE d3d12_command_list_ResourceBarrier(d3d12_command_l
+ 
+     TRACE("iface %p, barrier_count %u, barriers %p.\n", iface, barrier_count, barriers);
+ 
++    if (re9_trace_enabled())
++    {
++        for (i = 0; i < barrier_count; ++i)
++        {
++            const D3D12_RESOURCE_BARRIER *entry = &barriers[i];
++            switch (entry->Type)
++            {
++                case D3D12_RESOURCE_BARRIER_TYPE_TRANSITION:
++                    re9_trace_event(list, "transition", impl_from_ID3D12Resource(entry->Transition.pResource),
++                            NULL, entry->Transition.StateBefore, entry->Transition.StateAfter,
++                            entry->Flags, entry->Transition.Subresource);
++                    break;
++                case D3D12_RESOURCE_BARRIER_TYPE_UAV:
++                    re9_trace_event(list, "uav-barrier", impl_from_ID3D12Resource(entry->UAV.pResource),
++                            NULL, entry->Flags, 0, 0, 0);
++                    break;
++                case D3D12_RESOURCE_BARRIER_TYPE_ALIASING:
++                    re9_trace_event(list, "aliasing", impl_from_ID3D12Resource(entry->Aliasing.pResourceBefore),
++                            impl_from_ID3D12Resource(entry->Aliasing.pResourceAfter), 0, 0, 0, 0);
++                    break;
++            }
++        }
++    }
++
+     /* Ignore enhanced barriers. They are much harder to reason about due to the transient nature of Vulkan-style
+      * barriers. This is more or less just a workaround too for terribly written games,
+      * so keep it as simple as it can be for now. */
+@@ -14490,6 +14527,8 @@ static void d3d12_command_list_set_descriptor_heaps_buffers(struct d3d12_command
+     struct d3d12_desc_split d;
+     unsigned int i, j;
+ 
++    list->cbv_srv_uav_descriptors_view = NULL;
++    list->re9_descriptor_count = 0;
+     current_resource_va = list->descriptor_heap.buffers.db.heap_va_resource;
+     current_sampler_va = list->descriptor_heap.buffers.db.heap_va_sampler;
+ 
+@@ -14515,6 +14554,7 @@ static void d3d12_command_list_set_descriptor_heaps_buffers(struct d3d12_command
+                 /* In case we need to hoist buffer descriptors. */
+                 d = d3d12_desc_decode_va(heap->cpu_va.ptr);
+                 list->cbv_srv_uav_descriptors_view = d.view;
++                list->re9_descriptor_count = heap->desc.NumDescriptors;
+             }
+         }
+         else if (heap->desc.Type == D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER)
+@@ -14575,6 +14615,7 @@ static void d3d12_command_list_set_descriptor_heaps_sets(struct d3d12_command_li
+             struct d3d12_desc_split d;
+             d = d3d12_desc_decode_va(heap->cpu_va.ptr);
+             list->cbv_srv_uav_descriptors_view = d.view;
++            list->re9_descriptor_count = heap->desc.NumDescriptors;
+         }
+     }
+ 
+@@ -17073,6 +17114,8 @@ static void STDMETHODCALLTYPE d3d12_command_list_ClearUnorderedAccessViewUint(d3
+     TRACE("iface %p, gpu_handle %#"PRIx64", cpu_handle %zx, resource %p, values %p, rect_count %u, rects %p.\n",
+             iface, gpu_handle.ptr, cpu_handle.ptr, resource, values, rect_count, rects);
+ 
++    re9_trace_event(list, "clear-uav-uint", impl_from_ID3D12Resource(resource), NULL,
++            values[0], values[1], values[2], values[3]);
+     d3d12_command_list_check_render_pass_validation(list, "ClearUnorderedAccessViewUint called within a render pass.\n", true);
+     d3d12_command_list_flush_dgc_batch(list);
+ 
+@@ -17236,10 +17279,17 @@ static void STDMETHODCALLTYPE d3d12_command_list_ClearUnorderedAccessViewFloat(d
+     struct d3d12_resource *resource_impl;
+     struct vkd3d_clear_uav_info args;
+     VkClearColorValue color;
++    uint32_t trace_words[4];
+ 
+     TRACE("iface %p, gpu_handle %#"PRIx64", cpu_handle %zx, resource %p, values %p, rect_count %u, rects %p.\n",
+             iface, gpu_handle.ptr, cpu_handle.ptr, resource, values, rect_count, rects);
+ 
++    if (re9_trace_enabled())
++    {
++        memcpy(trace_words, values, sizeof(trace_words));
++        re9_trace_event(list, "clear-uav-float-bits", impl_from_ID3D12Resource(resource), NULL,
++                trace_words[0], trace_words[1], trace_words[2], trace_words[3]);
++    }
+     d3d12_command_list_check_render_pass_validation(list, "ClearUnorderedAccessViewFloat called within a render pass.\n", true);
+     d3d12_command_list_flush_dgc_batch(list);
+ 
+@@ -18857,6 +18907,8 @@ static void STDMETHODCALLTYPE d3d12_command_list_ExecuteIndirect(d3d12_command_l
+ 
+     last_arg_desc = &signature_desc->pArgumentDescs[signature_desc->NumArgumentDescs - 1];
+ 
++    re9_trace_draw(list, "execute-indirect", last_arg_desc->Type == D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH,
++            max_command_count, last_arg_desc->Type, 0);
+     list->cmd.estimated_cost += VKD3D_COMMAND_COST_HIGH * max_command_count;
+ 
+     unrolled_stride = signature_desc->ByteStride;
+@@ -22802,6 +22854,8 @@ static void d3d12_command_list_process_enhanced_barrier_buffer(struct d3d12_comm
+ {
+     /* We get very little out of buffer barriers since the stage flags are more granular now. */
+     D3D12_GLOBAL_BARRIER global;
++    re9_trace_event(list, "enhanced-buffer-barrier", impl_from_ID3D12Resource(barrier->pResource), NULL,
++            barrier->SyncBefore, barrier->SyncAfter, barrier->AccessBefore, barrier->AccessAfter);
+     global.SyncBefore = barrier->SyncBefore;
+     global.SyncAfter = barrier->SyncAfter;
+     global.AccessBefore = barrier->AccessBefore;
+@@ -23071,7 +23125,12 @@ static void STDMETHODCALLTYPE d3d12_command_list_Barrier(d3d12_command_list_ifac
+         {
+             case D3D12_BARRIER_TYPE_GLOBAL:
+                 for (i = 0; i < num_barriers; i++)
+-                    d3d12_command_list_process_enhanced_barrier_global(list, &batch, &group->pGlobalBarriers[i]);
++                {
++                    const D3D12_GLOBAL_BARRIER *global = &group->pGlobalBarriers[i];
++                    re9_trace_event(list, "enhanced-global-barrier", NULL, NULL,
++                            global->SyncBefore, global->SyncAfter, global->AccessBefore, global->AccessAfter);
++                    d3d12_command_list_process_enhanced_barrier_global(list, &batch, global);
++                }
+ 
+                 /* GLOBAL barrier can be used as a global aliasing barrier for linear staging images as well.
+                  * Flush out these now. */
+@@ -24091,6 +24150,31 @@ VKD3D_METHODENTRY(void) d3d12_command_queue_ExecuteCommandLists(ID3D12CommandQue
+     if (!command_list_count)
+         return;
+ 
++    if (re9_trace_enabled())
++    {
++        for (i = 0; i < command_list_count; ++i)
++        {
++            cmd_list = d3d12_command_list_from_iface(command_lists[i]);
++            if (cmd_list && cmd_list->re9_trace_matched)
++            {
++                unsigned int queue_index;
++                pthread_mutex_lock(&re9_trace_lock);
++                for (queue_index = 0; queue_index < re9_queue_count; ++queue_index)
++                    if (re9_queues[queue_index] == command_queue)
++                        break;
++                if (queue_index == re9_queue_count && re9_queue_count < ARRAY_SIZE(re9_queues))
++                    re9_queues[re9_queue_count++] = command_queue;
++                if (re9_trace_allow_line())
++                {
++                    fprintf(re9_trace_file, "submit seq=%"PRIu64" queue=%p list=%p index=%u/%u\n",
++                            ++re9_trace_serial, command_queue, cmd_list, i, command_list_count);
++                    fflush(re9_trace_file);
++                }
++                pthread_mutex_unlock(&re9_trace_lock);
++            }
++        }
++    }
++
+     if (FAILED(hr = vkd3d_memory_transfer_queue_flush(&command_queue->device->memory_transfers)))
+     {
+         d3d12_device_mark_as_removed(command_queue->device, hr,
+@@ -24489,6 +24573,7 @@ VKD3D_METHODENTRY(HRESULT) d3d12_command_queue_Signal(ID3D12CommandQueue *iface,
+ 
+     TRACE("iface %p, fence %p, value %#"PRIx64".\n", iface, fence_iface, value);
+ 
++    re9_trace_queue_sync(command_queue, fence_iface, value, "signal");
+     d3d12_fence_iface_inc_ref((d3d12_fence_iface *)fence_iface);
+ 
+     sub.type = VKD3D_SUBMISSION_SIGNAL;
+@@ -24507,6 +24592,7 @@ VKD3D_METHODENTRY(HRESULT) d3d12_command_queue_Wait(ID3D12CommandQueue *iface,
+ 
+     TRACE("iface %p, fence %p, value %#"PRIx64".\n", iface, fence_iface, value);
+ 
++    re9_trace_queue_sync(command_queue, fence_iface, value, "wait");
+     d3d12_fence_iface_inc_ref((d3d12_fence_iface *)fence_iface);
+ 
+     if (!is_shared_ID3D12Fence(fence_iface))
+diff --git a/libs/vkd3d/device.c b/libs/vkd3d/device.c
+index 53da50d..e3d175e 100644
+--- a/libs/vkd3d/device.c
++++ b/libs/vkd3d/device.c
+@@ -9628,6 +9628,9 @@ static void d3d12_device_caps_init_feature_options11(struct d3d12_device *device
+     options11->AtomicInt64OnDescriptorHeapResourceSupported =
+             device->device_info.vulkan_1_2_features.shaderBufferInt64Atomics &&
+             device->device_info.properties2.properties.limits.minStorageBufferOffsetAlignment <= 16;
++    vkd3d_re9_trace_device_caps(device->device_info.vulkan_1_2_features.shaderBufferInt64Atomics,
++            device->device_info.properties2.properties.limits.minStorageBufferOffsetAlignment,
++            options11->AtomicInt64OnDescriptorHeapResourceSupported);
+ }
+ 
+ static void d3d12_device_caps_init_feature_options12(struct d3d12_device *device)
+diff --git a/libs/vkd3d/resource.c b/libs/vkd3d/resource.c
+index b95ca81..6cfc88b 100644
+--- a/libs/vkd3d/resource.c
++++ b/libs/vkd3d/resource.c
+@@ -4513,6 +4513,7 @@ HRESULT d3d12_resource_create_committed(struct d3d12_device *device, const D3D12
+     vkd3d_queue_timeline_trace_register_instantaneous(&device->queue_timeline_trace,
+             VKD3D_QUEUE_TIMELINE_TRACE_STATE_TYPE_COMMITTED_RESOURCE_ALLOCATION, object->res.cookie.index);
+ 
++    vkd3d_re9_trace_created(object, 0);
+     *resource = object;
+     return S_OK;
+ 
+@@ -4759,6 +4760,7 @@ HRESULT d3d12_resource_create_placed(struct d3d12_device *device, const D3D12_RE
+         vkd3d_breadcrumb_tracer_register_placed_resource(heap, object, heap_offset, required_size);
+ #endif
+ 
++    vkd3d_re9_trace_created(object, heap_offset);
+     *resource = object;
+     return S_OK;
+ 
+@@ -4859,6 +4861,7 @@ HRESULT d3d12_resource_create_reserved(struct d3d12_device *device,
+     if (VKD3D_CONFIG_FLAG_IS_SET(DEBUG_UTILS))
+         d3d12_resource_tag_debug_name(object, device, "Reserved Resource");
+ 
++    vkd3d_re9_trace_created(object, 0);
+     *resource = object;
+     return S_OK;
+ 
+diff --git a/libs/vkd3d/vkd3d_private.h b/libs/vkd3d/vkd3d_private.h
+index 058cad1..b902cf1 100644
+--- a/libs/vkd3d/vkd3d_private.h
++++ b/libs/vkd3d/vkd3d_private.h
+@@ -2837,6 +2837,8 @@ uint32_t d3d12_command_allocator_allocate_meta_index(
+ 
+ struct d3d12_command_list *d3d12_command_list_from_iface(ID3D12CommandList *iface);
+ void d3d12_command_list_decay_tracked_state(struct d3d12_command_list *list);
++void vkd3d_re9_trace_device_caps(bool buffer_atomic64, uint64_t alignment, bool options11);
++void vkd3d_re9_trace_created(const struct d3d12_resource *resource, uint64_t heap_offset);
+ 
+ struct vkd3d_scratch_allocation
+ {
+@@ -3546,6 +3548,8 @@ struct d3d12_command_list
+     size_t pending_queries_count;
+ 
+     const struct vkd3d_descriptor_metadata_view *cbv_srv_uav_descriptors_view;
++    unsigned int re9_descriptor_count;
++    bool re9_trace_matched;
+ 
+     struct d3d12_resource *vrs_image;
+ 
+diff --git a/libs/vkd3d/re9_trace.h b/libs/vkd3d/re9_trace.h
+new file mode 100644
+index 0000000..0922029
+--- /dev/null
++++ b/libs/vkd3d/re9_trace.h
+@@ -0,0 +1,330 @@
++/* Optional diagnostic included by command.c. No capability or GPU state changes. */
++static pthread_once_t re9_trace_once = PTHREAD_ONCE_INIT;
++static pthread_mutex_t re9_trace_lock = PTHREAD_MUTEX_INITIALIZER;
++static FILE *re9_trace_file;
++static unsigned int re9_trace_lines;
++static uint64_t re9_trace_serial;
++
++#define RE9_HISTORY 4096
++#define RE9_MAX_LINES 4096
++
++struct re9_trace_range
++{
++    uint64_t va, size;
++};
++
++struct re9_trace_event
++{
++    uint64_t serial;
++    const char *operation;
++    const void *list;
++    const void *command_buffer;
++    struct re9_trace_range ranges[2];
++    uint32_t cookies[2];
++    uint64_t args[4];
++    bool printed;
++};
++
++static struct re9_trace_event re9_history[RE9_HISTORY];
++static struct re9_trace_range re9_watch[64];
++static unsigned int re9_watch_count;
++static const void *re9_queues[16];
++static unsigned int re9_queue_count;
++
++static void re9_trace_init(void)
++{
++    char path[1024];
++
++    if (vkd3d_get_env_var("VKD3D_RE9_TRACE_FILE", path, sizeof(path)))
++    {
++        re9_trace_file = fopen(path, "w");
++        if (re9_trace_file)
++        {
++            setvbuf(re9_trace_file, NULL, _IOLBF, 0);
++            fputs("RE9VIS v1: record order, not GPU execution order; bounded history=4096\n", re9_trace_file);
++            fflush(re9_trace_file);
++        }
++    }
++}
++
++static bool re9_trace_enabled(void)
++{
++    pthread_once(&re9_trace_once, re9_trace_init);
++    return re9_trace_file != NULL;
++}
++
++void vkd3d_re9_trace_device_caps(bool buffer_atomic64, uint64_t alignment, bool options11)
++{
++    if (!re9_trace_enabled())
++        return;
++    pthread_mutex_lock(&re9_trace_lock);
++    fprintf(re9_trace_file, "caps shaderBufferInt64Atomics=%u minStorageBufferOffsetAlignment=%"PRIu64
++            " AtomicInt64OnDescriptorHeapResourceSupported=%u\n", buffer_atomic64, alignment, options11);
++    fflush(re9_trace_file);
++    pthread_mutex_unlock(&re9_trace_lock);
++}
++
++/* Call with re9_trace_lock held. */
++static bool re9_trace_allow_line(void)
++{
++    if (re9_trace_lines == RE9_MAX_LINES)
++    {
++        fputs("RE9VIS truncated: line limit reached\n", re9_trace_file);
++        fflush(re9_trace_file);
++        ++re9_trace_lines;
++    }
++    if (re9_trace_lines > RE9_MAX_LINES)
++        return false;
++    ++re9_trace_lines;
++    return true;
++}
++
++static bool re9_trace_overlaps(struct re9_trace_range a, struct re9_trace_range b)
++{
++    if (!a.va || !a.size || !b.va || !b.size)
++        return false;
++    return a.va < b.va ? b.va - a.va < a.size : a.va - b.va < b.size;
++}
++
++static void re9_trace_print_event(struct re9_trace_event *e)
++{
++    if (e->printed || !re9_trace_allow_line())
++        return;
++    fprintf(re9_trace_file, "event seq=%"PRIu64" op=%s list=%p cmd=%p"
++            " a_va=%"PRIx64" a_len=%"PRIu64" a_cookie=%u b_va=%"PRIx64" b_len=%"PRIu64" b_cookie=%u"
++            " args=%"PRIx64",%"PRIx64",%"PRIx64",%"PRIx64"\n",
++            e->serial, e->operation, e->list, e->command_buffer,
++            e->ranges[0].va, e->ranges[0].size, e->cookies[0],
++            e->ranges[1].va, e->ranges[1].size, e->cookies[1],
++            e->args[0], e->args[1], e->args[2], e->args[3]);
++    fflush(re9_trace_file);
++    e->printed = true;
++}
++
++static void re9_trace_event(struct d3d12_command_list *list, const char *operation,
++        const struct d3d12_resource *first, const struct d3d12_resource *second,
++        uint64_t x, uint64_t y, uint64_t z, uint64_t w)
++{
++    struct re9_trace_event *event;
++    unsigned int i;
++
++    if (!re9_trace_enabled())
++        return;
++    if ((first && !d3d12_resource_is_buffer(first)) || (second && !d3d12_resource_is_buffer(second)))
++        return;
++
++    pthread_mutex_lock(&re9_trace_lock);
++    if (re9_trace_lines > RE9_MAX_LINES)
++    {
++        pthread_mutex_unlock(&re9_trace_lock);
++        return;
++    }
++    ++re9_trace_serial;
++    event = &re9_history[re9_trace_serial % RE9_HISTORY];
++    *event = (struct re9_trace_event){
++        .serial = re9_trace_serial, .operation = operation, .list = list,
++        .command_buffer = list ? (const void *)(uintptr_t)list->cmd.vk_command_buffer : NULL,
++        .ranges = {{ first ? first->res.va : 0, first ? first->desc.Width : 0 },
++                   { second ? second->res.va : 0, second ? second->desc.Width : 0 }},
++        .cookies = { first ? first->res.cookie.index : 0, second ? second->res.cookie.index : 0 },
++        .args = { x, y, z, w }
++    };
++
++    if (!first && !second && list && list->re9_trace_matched)
++        re9_trace_print_event(event);
++    for (i = 0; i < re9_watch_count; ++i)
++        if (re9_trace_overlaps(re9_watch[i], event->ranges[0]) ||
++            re9_trace_overlaps(re9_watch[i], event->ranges[1]))
++        {
++            re9_trace_print_event(event);
++            if (list)
++                list->re9_trace_matched = true;
++            break;
++        }
++    pthread_mutex_unlock(&re9_trace_lock);
++}
++
++static int re9_trace_shader_role(uint64_t hash)
++{
++    switch (hash)
++    {
++        case UINT64_C(0x07e43d096e42a457):
++        case UINT64_C(0x0ba12036091e60e2):
++        case UINT64_C(0x1cdc3417fdb87b17):
++        case UINT64_C(0xa6abd6924b9550dc):
++            return 1;
++        case UINT64_C(0x2c1fe6d795f9b713):
++        case UINT64_C(0x5b63eed4b85f7673):
++            return 2;
++        default:
++            return 0;
++    }
++}
++
++static struct re9_trace_range re9_trace_bound_range(struct d3d12_command_list *list,
++        const struct vkd3d_pipeline_bindings *bindings, int role, bool compute, uint64_t *slot)
++{
++    const struct d3d12_root_signature *signature = bindings->root_signature;
++    const struct vkd3d_shader_descriptor_table *table;
++    const struct vkd3d_shader_resource_binding *binding;
++    const struct vkd3d_descriptor_metadata_view *view;
++    const struct vkd3d_unique_resource *allocation;
++    unsigned int parameter, index;
++    uint64_t va;
++    const enum vkd3d_shader_descriptor_type type = role == 1
++            ? VKD3D_SHADER_DESCRIPTOR_TYPE_UAV : VKD3D_SHADER_DESCRIPTOR_TYPE_SRV;
++    const enum vkd3d_shader_visibility wanted_visibility = compute
++            ? VKD3D_SHADER_VISIBILITY_COMPUTE : VKD3D_SHADER_VISIBILITY_PIXEL;
++
++    *slot = UINT64_MAX;
++    if (!signature)
++        return (struct re9_trace_range){0};
++    for (parameter = 0; parameter < signature->parameter_count; ++parameter)
++    {
++        const struct vkd3d_shader_root_parameter *p = &signature->parameters[parameter];
++        if (p->parameter_type == (role == 1 ? D3D12_ROOT_PARAMETER_TYPE_UAV : D3D12_ROOT_PARAMETER_TYPE_SRV))
++        {
++            binding = p->descriptor.binding;
++            if (!binding || binding->register_space || binding->register_index ||
++                    (binding->shader_visibility != VKD3D_SHADER_VISIBILITY_ALL &&
++                     binding->shader_visibility != wanted_visibility) ||
++                    !(bindings->root_descriptor_active_mask & signature->root_descriptor_raw_va_mask & (1ull << parameter)))
++                continue;
++            va = bindings->root_descriptors[parameter].info.va;
++            allocation = va ? vkd3d_va_map_deref(&list->device->memory_allocator.va_map, va) : NULL;
++            if (allocation && va >= allocation->va && va - allocation->va < allocation->size)
++                return (struct re9_trace_range){bindings->root_descriptors[parameter].info.va,
++                    allocation->size - (bindings->root_descriptors[parameter].info.va - allocation->va)};
++            continue;
++        }
++        if (p->parameter_type != D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE || !list->cbv_srv_uav_descriptors_view)
++            continue;
++
++        table = &p->descriptor_table;
++        for (index = 0; index < table->binding_count; ++index)
++        {
++            binding = &table->first_binding[index];
++            if (binding->type != type || binding->register_space || binding->register_index ||
++                    !binding->register_count ||
++                    (binding->shader_visibility != VKD3D_SHADER_VISIBILITY_ALL &&
++                     binding->shader_visibility != wanted_visibility))
++                continue;
++
++            *slot = (uint64_t)bindings->descriptor_tables[parameter] + binding->descriptor_offset;
++            if (*slot >= list->re9_descriptor_count)
++                return (struct re9_trace_range){0};
++            view = &list->cbv_srv_uav_descriptors_view[*slot];
++            if (view->info.flags & VKD3D_DESCRIPTOR_FLAG_BUFFER_VA_RANGE)
++                return (struct re9_trace_range){view->info.buffer.va, view->info.buffer.range};
++            return (struct re9_trace_range){0};
++        }
++    }
++    return (struct re9_trace_range){0};
++}
++
++static void re9_trace_draw(struct d3d12_command_list *list, const char *operation, bool compute,
++        uint32_t x, uint32_t y, uint32_t z)
++{
++    const struct vkd3d_unique_resource *allocation;
++    const struct d3d12_pipeline_state *state;
++    struct re9_trace_range range;
++    uint64_t hash = 0, slot, i;
++    int role = 0;
++    bool first_match;
++
++    if (!re9_trace_enabled() || !(state = list->state))
++        return;
++
++    if (compute && state->pipeline_type == VKD3D_PIPELINE_TYPE_COMPUTE)
++    {
++        hash = state->compute.code.meta.hash;
++        role = re9_trace_shader_role(hash);
++    }
++    else if (!compute && (state->pipeline_type == VKD3D_PIPELINE_TYPE_GRAPHICS ||
++                         state->pipeline_type == VKD3D_PIPELINE_TYPE_MESH_GRAPHICS))
++    {
++        for (i = 0; i < ARRAY_SIZE(state->graphics.code); ++i)
++            if ((role = re9_trace_shader_role(hash = state->graphics.code[i].meta.hash)))
++                break;
++    }
++
++    if (!role)
++        return;
++
++    range = re9_trace_bound_range(list, compute ? &list->compute_bindings : &list->graphics_bindings,
++            role, compute, &slot);
++    allocation = range.va ? vkd3d_va_map_deref(&list->device->memory_allocator.va_map, range.va) : NULL;
++    first_match = !list->re9_trace_matched;
++    list->re9_trace_matched = true;
++    pthread_mutex_lock(&re9_trace_lock);
++    if (re9_trace_allow_line())
++    {
++        fprintf(re9_trace_file, "shader seq=%"PRIu64" hash=%016"PRIx64" role=%s stage=%s op=%s "
++                "list=%p cmd=%p args=%u,%u,%u slot=%"PRIu64" view_va=%"PRIx64" view_len=%"PRIu64
++                " alloc_va=%"PRIx64" alloc_len=%"PRIu64" offset=%"PRIu64" cookie=%u\n",
++                ++re9_trace_serial, hash, role == 1 ? "u0" : "t0", compute ? "compute" : "graphics",
++                operation, list, (void *)(uintptr_t)list->cmd.vk_command_buffer, x, y, z,
++                slot, range.va, range.size, allocation ? allocation->va : 0,
++                allocation ? allocation->size : 0, allocation ? range.va - allocation->va : 0,
++                allocation ? allocation->cookie.index : 0);
++        fflush(re9_trace_file);
++    }
++
++    if (first_match)
++    {
++        for (i = re9_trace_serial > RE9_HISTORY ? re9_trace_serial - RE9_HISTORY : 1;
++                i < re9_trace_serial; ++i)
++        {
++            struct re9_trace_event *event = &re9_history[i % RE9_HISTORY];
++            if (event->serial == i && !event->ranges[0].va && !event->ranges[1].va &&
++                    event->command_buffer == (const void *)(uintptr_t)list->cmd.vk_command_buffer)
++                re9_trace_print_event(event);
++        }
++    }
++    if (range.va && range.size)
++    {
++        for (i = 0; i < re9_watch_count; ++i)
++            if (re9_watch[i].va == range.va && re9_watch[i].size == range.size)
++                break;
++        if (i == re9_watch_count && re9_watch_count < ARRAY_SIZE(re9_watch))
++        {
++            re9_watch[re9_watch_count++] = range;
++            for (i = re9_trace_serial > RE9_HISTORY ? re9_trace_serial - RE9_HISTORY : 1;
++                    i < re9_trace_serial; ++i)
++            {
++                struct re9_trace_event *event = &re9_history[i % RE9_HISTORY];
++                if (event->serial == i && (re9_trace_overlaps(range, event->ranges[0]) ||
++                                         re9_trace_overlaps(range, event->ranges[1])))
++                    re9_trace_print_event(event);
++            }
++        }
++    }
++    pthread_mutex_unlock(&re9_trace_lock);
++}
++
++void vkd3d_re9_trace_created(const struct d3d12_resource *resource, uint64_t heap_offset)
++{
++    re9_trace_event(NULL, "create-buffer", resource, NULL, resource->initial_state,
++            resource->heap_flags, heap_offset, resource->heap_properties.Type);
++}
++
++static void re9_trace_queue_sync(const void *queue, const void *fence, uint64_t value, const char *operation)
++{
++    unsigned int i;
++    if (!re9_trace_enabled())
++        return;
++
++    pthread_mutex_lock(&re9_trace_lock);
++    for (i = 0; i < re9_queue_count; ++i)
++        if (re9_queues[i] == queue)
++        {
++            if (re9_trace_allow_line())
++            {
++                fprintf(re9_trace_file, "sync seq=%"PRIu64" op=%s queue=%p fence=%p value=%"PRIu64"\n",
++                        ++re9_trace_serial, operation, queue, fence, value);
++                fflush(re9_trace_file);
++            }
++            break;
++        }
++    pthread_mutex_unlock(&re9_trace_lock);
++}
