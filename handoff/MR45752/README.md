@@ -129,3 +129,26 @@ a inicialização da segunda. Nenhum skip comprova execução.
 
 Controle sugerido na MR45752 com ambos os skips, NX02v1, sem forçar fresh,
 sem apagar caches. Conferir os identificadores antes de comparar.
+
+## Série test1–test4 de 12/12, sem marcador fresh
+
+Os oito logs foram lidos. Em todas as execuções NX02v1 registrou os
+dois hashes com spirv-size=0, identifier-size=32 e override=1 wave=64.
+Esse é o caminho por identificador observado na EXP21 das 17h59. Não
+prova acerto no cache interno do Turnip. O wrapper reporta 26.99.99
+sem identificar o ELF. Os nomes dos arquivos não autenticam o pacote.
+
+| ZIP e início Wine | Amostras skip=1 por hash | Primeira espera -4 (linha / alvo) | Wine |
+|---|---:|---|---|
+| test1 18h15 | sem registros | 6 / 5933 | consulta de perda 640, Scudo OOM 667 |
+| test2 18h17 | 14 | 94 / 65833 | consulta 850, malloc falhou 856, mmap OOM 859 |
+| test3 23h28 | sem registros | ausente | CrashReport.exe falhou ao consultar PerformanceCounter, 810–819 |
+| test4 23h31 | 12 | 90 / 81316 | consulta 862, pressão Scudo 864, sem OOM explícito |
+
+Em test1 a espera falhou antes de qualquer registro dos despachos
+monitorados. Em test2 e test4 as últimas observações também têm skip=1
+para ambos. Não há amostra skip=0. O retorno -4 reaparece sem fresh
+e sem evidência de execução dos suspeitos. A causa inicial continua
+indeterminada. Em test3 o log VKD3D termina nas pipelines. A exceção
+do relatório de falha não identifica a falha original do jogo.
+Atribuição por driver e etapa visual dependem da confirmação do jogador.
