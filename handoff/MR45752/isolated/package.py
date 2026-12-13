@@ -18,10 +18,21 @@ def read_options(path):
     return {o["name"]:o["value"] for o in json.loads((path/"intro-buildoptions.json").read_text())}
 options = read_options(build/"meson-info")
 original = read_options(refdir)
-for name in ("c_args","c_link_args","cpp_args","cpp_link_args","buildtype",
-             "platform-sdk-version","freedreno-kmds","vulkan-drivers","strip",
-             "platforms","android-stub","vulkan-beta","gallium-drivers","egl"):
+def config(path, name):
+    return json.loads((path / name).read_text())
+
+info = build/"meson-info"
+# Relocating the build and NDK may change the prefix and compiler paths.
+assert options.keys() == original.keys()
+for name in original.keys() - {"prefix"}:
     assert options[name] == original[name], name
+def dependencies(path):
+    return {(dep["name"],dep["version"]) for dep in config(path,"intro-dependencies.json")}
+assert dependencies(info) == dependencies(refdir)
+def compilers(path):
+    return {(machine,lang,c["id"],c["version"]) for machine,entries in
+            config(path,"intro-compilers.json").items() for lang,c in entries.items()}
+assert compilers(info) == compilers(refdir)
 props = dict(A="non_fs_descriptor_prefetch_quirk",
              B="QCTDD07073560_no_ep_branch", C="alias_tex_no_gpr_reuse_quirk")
 prop = props[variant]
