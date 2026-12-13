@@ -159,3 +159,5 @@ de configuração. A identificação vem do jogador. A variação de erros ocorr
 entre execuções da mesma combinação. As etapas visuais individuais permanecem
 sem confirmação. A investigação NX02 e a observação de fullsync permanecem
 em [NX02](../NX02.md).
+
+[MR-A, MR-B e MR-C independentes](isolated/README.md) — builds com a configuração verificada da EXP21 e ambos os skips no protocolo inicial.

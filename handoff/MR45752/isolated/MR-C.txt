@@ -1,0 +1,6 @@
+Mesa-tree a3729072b1d6340b3a08a27c7e83d67babb34338
+0x7030002 __info26 alias_tex_no_gpr_reuse_quirk True
+0xffff07030002 __info26 alias_tex_no_gpr_reuse_quirk True
+Build ID b232d4382b2b38ec835d1f96bfd244e3158dad62
+ELF SHA256 cfbcd636b01653c39f3533e836285032a1758b136b1b6da268063b06d02b56c0
+4adaf218c3ca54c480c0419d33554d5907c83674380bd89603fc48fbb5b662ec EXP21-MR-C.zip

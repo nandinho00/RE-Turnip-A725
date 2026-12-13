@@ -1,0 +1,99 @@
+diff --git a/src/freedreno/ir3/ir3_legalize.c b/src/freedreno/ir3/ir3_legalize.c
+index abe8f6b5df..877963894d 100644
+--- a/src/freedreno/ir3/ir3_legalize.c
++++ b/src/freedreno/ir3/ir3_legalize.c
+@@ -2534,6 +2534,7 @@ ir3_legalize(struct ir3 *ir, struct ir3_shader_variant *so, int *max_bary,
+    bool gpr_in_preamble = false;
+    bool pred_in_preamble = false;
+    bool relative_in_preamble = false;
++   bool branch_in_preamble = false;
+    bool in_preamble = start_block != ir3_start_block(ir);
+    bool has_preamble = start_block != ir3_start_block(ir);
+ 
+@@ -2580,6 +2581,26 @@ ir3_legalize(struct ir3 *ir, struct ir3_shader_variant *so, int *max_bary,
+              !(instr->dsts[0]->flags & IR3_REG_UNIFORM)) {
+             pred_in_preamble = true;
+          }
++
++         /* Only conditional branches indicate control flow in the preamble.
++          * The preamble itself always has an unconditional jump at the end of
++          * its empty else block, it's removed later by opt_jump.
++          */
++         if (in_preamble) {
++            switch (instr->opc) {
++            case OPC_BR:
++            case OPC_BRAO:
++            case OPC_BRAA:
++            case OPC_BRAC:
++            case OPC_BANY:
++            case OPC_BALL:
++            case OPC_BRAX:
++               branch_in_preamble = true;
++               break;
++            default:
++               break;
++            }
++         }
+       }
+    }
+ 
+@@ -2588,6 +2609,10 @@ ir3_legalize(struct ir3 *ir, struct ir3_shader_variant *so, int *max_bary,
+       ir->compiler->info->props.has_early_preamble &&
+       !(ir3_shader_debug & IR3_DBG_NOEARLYPREAMBLE);
+ 
++   if (branch_in_preamble && so->early_preamble &&
++       IR3_QUIRK(ir->compiler, QCTDD07073560_no_ep_branch))
++      so->early_preamble = false;
++
+    if (relative_in_preamble && so->early_preamble &&
+        IR3_QUIRK(ctx->compiler, QCTDD10789828_no_a0_ep))
+       so->early_preamble = false;
+--- a/src/freedreno/common/freedreno_dev_info.h
++++ b/src/freedreno/common/freedreno_dev_info.h
+@@ -516,6 +516,11 @@
+        * of dst_type
+        */
+       bool QCTDD06363318_movs_half : 1;
++
++      /* Control flow in the early preamble may cause corruptions, e.g. with
++       * several back to back draws using the same VS.
++       */
++      bool QCTDD07073560_no_ep_branch : 1;
+       /* On a7xx gen1/gen2, when the FS varyings in VPC take an odd number of
+        * vec4 slots (+ some conditions about number of contexts and visible
+        * prims that are impossible to detect), VPC_PS_CNTL::NUMNONPOSVAR has to
+--- a/src/freedreno/common/freedreno_dev_info.py
++++ b/src/freedreno/common/freedreno_dev_info.py
+@@ -40,6 +40,7 @@
+     THREE_QUARTER = 3  # a8xx_gen2 and later
+ 
+ quirk_names = {
++    "QCTDD07073560": "no_ep_branch",
+     "QCTDD06363318": "movs_half",
+     "QCTDD08049535": "numnonposvar_alignment",
+     "QCTDD08407086": "cs_lock_unlock",
+--- a/src/freedreno/common/freedreno_devices.py
++++ b/src/freedreno/common/freedreno_devices.py
+@@ -804,6 +804,7 @@
+     )
+ 
+ a7xx_gen1 = GPUProps(
++        QCTDD07073560 = True,
+         supports_uav_ubwc = True,
+         enable_tp_ubwc_flag_hint = True,
+         reading_shading_rate_requires_smask_quirk = True,
+--- a/src/freedreno/vulkan/tu_re9_visibility.cc
++++ b/src/freedreno/vulkan/tu_re9_visibility.cc
+@@ -1665,6 +1665,12 @@
+ }
+ void tu_re9_visibility_install(tu_device *device)
+ {
++    const auto *pd = device->physical_device;
++    char uuid[VK_UUID_SIZE * 2 + 1];
++    for (unsigned i = 0; i < VK_UUID_SIZE; ++i)
++        snprintf(uuid + 2 * i, 3, "%02x", unsigned(pd->cache_uuid[i]));
++    log("EXP21 MR-B gpu=%s QCTDD07073560_no_ep_branch=%u cache=%s",
++        pd->name, unsigned(pd->info->quirks.QCTDD07073560_no_ep_branch), uuid);
+     if (!re9_gameplay_trace_enabled()) {
+         log("EXP21 GAMEPLAY ACTIVE gpu=%s trace=off",device->physical_device->name);
+         return;

@@ -118,3 +118,5 @@ MR45752, controle 17h40. Ambos os skips confirmados, espera 68828 perdida e erro
 Série test1–test4 de 12/12. Identificadores nos quatro testes, perda de dispositivo em 1, 2 e 4. [Dados e limitações](MR45752/README.md).
 
 MR45752 — jogador confirmou quatro execuções da mesma EXP21 MR45752 com NX02v1, sem mudança intencional. Isolamento das três alterações em andamento.
+
+NX02 — [MR-A, MR-B e MR-C](MR45752/isolated/README.md) geradas a partir da árvore original da EXP21, verificadas e publicadas. Teste físico pendente, NX02v1 intacto. Mantida a observação anterior de fullsync em NX02.md, fora deste ensaio.

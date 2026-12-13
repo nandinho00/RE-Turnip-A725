@@ -1,0 +1,53 @@
+diff --git a/src/freedreno/ir3/ir3_nir.c b/src/freedreno/ir3/ir3_nir.c
+index 282bd3ebb1..2bd22340bb 100644
+--- a/src/freedreno/ir3/ir3_nir.c
++++ b/src/freedreno/ir3/ir3_nir.c
+@@ -1730,6 +1730,8 @@ ir3_nir_lower_variant(struct ir3_shader_variant *so,
+    progress |= OPT(s, ir3_nir_lower_ubo_loads, so);
+ 
+    if (so->compiler->gen >= 7 &&
++       (s->info.stage == MESA_SHADER_FRAGMENT ||
++        !so->compiler->info->props.non_fs_descriptor_prefetch_quirk) &&
+        !(ir3_shader_debug & (IR3_DBG_NOPREAMBLE | IR3_DBG_NODESCPREFETCH)))
+       progress |= OPT(s, ir3_nir_opt_prefetch_descriptors, so);
+ 
+--- a/src/freedreno/common/freedreno_dev_info.h
++++ b/src/freedreno/common/freedreno_dev_info.h
+@@ -450,6 +450,12 @@
+        * This workaround was seen in the prop driver v512.762.12.
+        */
+       bool reading_shading_rate_requires_smask_quirk;
++
++      /* On a7xx gen1 a dummy prefetch sam in a non-fragment shader preamble
++       * may cause GPU faults. The blob doesn't emit any descriptor prefetches
++       * outside of FS.
++       */
++      bool non_fs_descriptor_prefetch_quirk;
+ 
+       /* Whether the ray_intersection instruction is present. */
+       bool has_ray_intersection;
+--- a/src/freedreno/common/freedreno_devices.py
++++ b/src/freedreno/common/freedreno_devices.py
+@@ -804,6 +804,7 @@
+     )
+ 
+ a7xx_gen1 = GPUProps(
++        non_fs_descriptor_prefetch_quirk = True,
+         supports_uav_ubwc = True,
+         enable_tp_ubwc_flag_hint = True,
+         reading_shading_rate_requires_smask_quirk = True,
+--- a/src/freedreno/vulkan/tu_re9_visibility.cc
++++ b/src/freedreno/vulkan/tu_re9_visibility.cc
+@@ -1665,6 +1665,12 @@
+ }
+ void tu_re9_visibility_install(tu_device *device)
+ {
++    const auto *pd = device->physical_device;
++    char uuid[VK_UUID_SIZE * 2 + 1];
++    for (unsigned i = 0; i < VK_UUID_SIZE; ++i)
++        snprintf(uuid + 2 * i, 3, "%02x", unsigned(pd->cache_uuid[i]));
++    log("EXP21 MR-A gpu=%s non_fs_descriptor_prefetch_quirk=%u cache=%s",
++        pd->name, unsigned(pd->info->props.non_fs_descriptor_prefetch_quirk), uuid);
+     if (!re9_gameplay_trace_enabled()) {
+         log("EXP21 GAMEPLAY ACTIVE gpu=%s trace=off",device->physical_device->name);
+         return;
