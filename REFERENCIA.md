@@ -1,0 +1,15 @@
+# HUGGO-BASE01 | referência principal
+2026-12-13. Este checkpoint substitui a fase de controles isolados como referência de desenvolvimento. Não contém correção nossa nem resultado físico novo.
+
+**Composição:** Mesa [a2307d8adfda9deafc7bd42ea0d915fb52edc094](https://github.com/LFRon/Turnip-Enhanced/commit/a2307d8adfda9deafc7bd42ea0d915fb52edc094) + MR !45752 na ponta 182afc7d6a61bb658568eac52441f939d9a16ae2 (aplicação 9c707da58a2f7e796ccaae7db6346fd603ecbf5e, 506da7bafb54c167ec7297f552da261f05e1d84c, 182afc7d6a61bb658568eac52441f939d9a16ae2) + `local-all.patch` **integral**, SHA-256 ce3b348fd7c60a12fbd62b34d71ca55f4ab0303204800fee7e5777de27f73bc4. Sem EXP21, UMAX02.1, CULL02, WRAP01 ou outros deltas. O VKD3D é upstream 91320c71a02fcd8852d427c73c8e7cd2351cdb14, que também é o master observado na data. Não houve alteração na implementação do original, incluindo os locks e as cinco reescritas.
+
+**Reproduzir:** fornecer a cópia original do patch separadamente; executar `ANDROID_NDK=/path/r30 MESA_PACKAGECACHE=/path/cache bash build-reference.sh /path/local-all.patch /path/novo`. Linux x86-64, [Android NDK r30](https://developer.android.com/ndk/downloads/) 30.0.16248370 (SHA-1 do zip Linux: 5107f898313790e449e87eee2183d9a20602dee9), AArch64 Android API 33, SDK de configuração 37, KGSL, Meson 1.12.1, Ninja 1.12.1, wraps com SHA-256 em `wrap-cache.sha256`. O ELF tem nome de entrada `libvulkan_freedreno.so` e DT_SONAME `vulkan.adreno.so`, como o original. Só ajustamos o link para o SONAME e removemos símbolos; nenhuma alteração extra de fonte.
+
+**Validação:** compilação completa; formato ELF e nota Android/NDK conferidos; SONAME, dependências dinâmicas e lista de símbolos exportados com tipos/visibilidade iguais aos do ELF original; os dois marcadores e tabela completa de cinco assinaturas conferidos; ZIP lido de volta e CRC validado. O novo ELF tem Build ID 2b8de3ecc16c48bcd1299ed0dfa6f313f8e7e646, contra 838199d7e053076d955dcebab1e54807e3afef92 do original. A origem e o build estão pinados; **não são idênticos byte a byte** e não sabemos todas as flags do autor. Não foi validado em jogo no POCO F5.
+
+- Original físico: Turnip-a2307d8-MR45752-LOCAL4.zip, SHA-256 4ddc1b9396d267a1cf5138c1f405a43ecba9c7cdf77899566511b8cf06e22130.
+- Original físico: RE9-G0-Clean-91320.wcp, SHA-256 443fde3cd85973e79d36dbcb843ab629befbc1c2df2363eaf2fec00d169d2d9c.
+- Reconstrução Turnip: HUGGO-BASE01-Turnip-LOCAL4-R30.zip, SHA-256 7779e28a7147ffab157f32abf66d1adb971e778f4eb48f558ca58dc9414438cb.
+- ELF da reconstrução SHA-256 ad4a50f2fe2512937ac7a0ac8ad00154eb47607f38cddcde949f7c46f3a99448.
+
+Os anexos originais e o patch são preservados fora do repositório público. Os experimentos antigos continuam intactos. Para comparar, primeiro mantenha o Turnip original e varie só o VKD3D comparado ao G0 físico; depois mantenha o VKD3D limpo e varie só original versus rebuild Turnip. Não combinar com variáveis VKD3D_RE9_* personalizadas ou IR3_SHADER_DEBUG=fullsync. Logs TU-MAX64/TU-LOCAL registram compilação, não sucesso na execução.
