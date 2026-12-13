@@ -1,5 +1,0 @@
-libs/vkd3d/command.c
-libs/vkd3d/device.c
-libs/vkd3d/re9_trace.h
-libs/vkd3d/resource.c
-libs/vkd3d/vkd3d_private.h
