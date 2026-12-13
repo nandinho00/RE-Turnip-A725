@@ -1,5 +1,6 @@
-# HUGGO-BASE01
+# HUGGO-BASE01 | Turnip
 
-Controle reproduzível da base pública. Não inclui a emulação local do Huggo e não é uma atualização para instalar no aparelho.
+Base pública pinada, com reproduções locais separadas do patch LOCAL4 recebido. Os binários do autor, o patch privado e os shaders do jogo não são redistribuídos aqui.
 
-[Proveniência, instruções de build, validação e próximos passos](CONTEXTO.md)
+- [Base pública, build e inventário SPIR-V](CONTEXTO.md)
+- [Análise do patch LOCAL4, resultados e decisão](LOCAL4.md)
