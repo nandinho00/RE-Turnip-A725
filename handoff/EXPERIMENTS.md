@@ -120,3 +120,5 @@ Série test1–test4 de 12/12. Identificadores nos quatro testes, perda de dispo
 MR45752 — jogador confirmou quatro execuções da mesma EXP21 MR45752 com NX02v1, sem mudança intencional. Isolamento das três alterações em andamento.
 
 NX02 — [MR-A, MR-B e MR-C](MR45752/isolated/README.md) geradas a partir da árvore original da EXP21, verificadas e publicadas. Teste físico pendente, NX02v1 intacto. Mantida a observação anterior de fullsync em NX02.md, fora deste ensaio.
+
+[EXP21 MR45752 NoForcedFlushall](MR45752/no-forced-flushall/README.md) — somente reversão de 0004 na MR completa. Mantido o suporte manual. Gameplay relatado pelo desenvolvedor em sua própria compilação. Validação física deste ZIP pendente.
