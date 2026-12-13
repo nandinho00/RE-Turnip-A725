@@ -12,6 +12,9 @@ git apply --index "$here/MR-$variant.patch"
 test "$(git write-tree)" = "$(awk '/^Mesa-tree / {print $2}' "$here/MR-$variant.txt")"
 export PATH="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH"
 export MESA_GIT_SHA1_OVERRIDE=1c87c60187064c60a10378fa79e20debf0941f97
+export CFLAGS="-D__ANDROID__ -Wno-error -Wno-error=gnu-empty-initializer -Wno-gnu-empty-initializer -Wno-deprecated-declarations -Wno-incompatible-pointer-types-discards-qualifiers -Wno-incompatible-pointer-types"
+export CXXFLAGS="$CFLAGS"
+export LDFLAGS="-fuse-ld=lld"
 # Keep the indexed cross-file intact if the NDK is installed elsewhere.
 build="$mesa/build-MR-$variant"
 test ! -e "$build"

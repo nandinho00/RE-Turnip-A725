@@ -12,6 +12,16 @@ out = Path(__file__).resolve().parent
 variant, build_path, ndk_path = sys.argv[1:4]
 build = Path(build_path)
 tools = Path(ndk_path) / "toolchains/llvm/prebuilt/linux-x86_64/bin"
+# Refuse packaging when the host Android flags differ from the archived build.
+refdir = out.parents[2] / "recovery/exp21"
+def read_options(path):
+    return {o["name"]:o["value"] for o in json.loads((path/"intro-buildoptions.json").read_text())}
+options = read_options(build/"meson-info")
+original = read_options(refdir)
+for name in ("c_args","c_link_args","cpp_args","cpp_link_args","buildtype",
+             "platform-sdk-version","freedreno-kmds","vulkan-drivers","strip",
+             "platforms","android-stub","vulkan-beta","gallium-drivers","egl"):
+    assert options[name] == original[name], name
 props = dict(A="non_fs_descriptor_prefetch_quirk",
              B="QCTDD07073560_no_ep_branch", C="alias_tex_no_gpr_reuse_quirk")
 prop = props[variant]
