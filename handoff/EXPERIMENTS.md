@@ -116,3 +116,5 @@ MR45752, controle 17h40. Ambos os skips confirmados, espera 68828 perdida e erro
 17h59 — EXP21 original + NX02v1 recuperou gameplay com ambos os skips, geometria incompleta. Caminho por identificadores diferente da MR45752. [Detalhes](MR45752/README.md).
 
 Série test1–test4 de 12/12. Identificadores nos quatro testes, perda de dispositivo em 1, 2 e 4. [Dados e limitações](MR45752/README.md).
+
+MR45752 — jogador confirmou quatro execuções da mesma EXP21 MR45752 com NX02v1, sem mudança intencional. Isolamento das três alterações em andamento.

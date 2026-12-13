@@ -152,3 +152,10 @@ e sem evidência de execução dos suspeitos. A causa inicial continua
 indeterminada. Em test3 o log VKD3D termina nas pipelines. A exceção
 do relatório de falha não identifica a falha original do jogo.
 Atribuição por driver e etapa visual dependem da confirmação do jogador.
+
+### Confirmação do jogador
+test1 a test4 usaram EXP21 MR45752 e VKD3D NX02v1 sem mudança intencional
+de configuração. A identificação vem do jogador. A variação de erros ocorreu
+entre execuções da mesma combinação. As etapas visuais individuais permanecem
+sem confirmação. A investigação NX02 e a observação de fullsync permanecem
+em [NX02](../NX02.md).
