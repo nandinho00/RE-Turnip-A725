@@ -1,0 +1,6 @@
+Mesa-tree 45733915ad1b889e07b6da8d3bf0667928f27922
+0x7030002 __info26 non_fs_descriptor_prefetch_quirk True
+0xffff07030002 __info26 non_fs_descriptor_prefetch_quirk True
+Build ID 344222d8a5d61c2c7c93d0eda51bd79ad06587b9
+ELF SHA256 38d12193c91c9fb1705baecf4bdd7c634863100631d258d142874f534e1b7ee0
+75e6c6958f36473f095cb63fc827a7dabc1103156af11c64dcafce3488a5b1f9 EXP21-MR-A.zip
