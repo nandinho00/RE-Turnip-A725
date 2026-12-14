@@ -1,0 +1,14 @@
+diff --git a/src/freedreno/vulkan/00-turnip-defaults.conf b/src/freedreno/vulkan/00-turnip-defaults.conf
+--- a/src/freedreno/vulkan/00-turnip-defaults.conf
++++ b/src/freedreno/vulkan/00-turnip-defaults.conf
+@@ -101,6 +101,10 @@
+                      application_name_match="^[pP][rR][aA][gG][mM][aA][tT][aA][.][eE][xX][eE]$">
+             <option name="tu_enable_re_engine_compat" value="true" />
+         </application>
++        <application name="PRAGMATA SKETCHBOOK"
++                     application_name_match="^[pP][rR][aA][gG][mM][aA][tT][aA]_[sS][kK][eE][tT][cC][hH][bB][oO][oO][kK][.][eE][xX][eE]$">
++            <option name="tu_enable_re_engine_compat" value="true" />
++        </application>
+         <application name="Monster Hunter Stories 3: Twisted Reflection"
+                      application_name_match="^[mM][oO][nN][sS][tT][eE][rR]_[hH][uU][nN][tT][eE][rR]_[sS][tT][oO][rR][iI][eE][sS]_3_[tT][wW][iI][sS][tT][eE][dD]_[rR][eE][fF][lL][eE][cC][tT][iI][oO][nN][.][eE][xX][eE]$">
+             <option name="tu_enable_re_engine_compat" value="true" />
